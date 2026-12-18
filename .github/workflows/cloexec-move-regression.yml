@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install the repository Rust toolchain
         run: rustup toolchain install nightly-2026-05-24 --profile minimal
