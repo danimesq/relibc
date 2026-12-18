@@ -54,3 +54,51 @@ jobs:
           fi
 
           echo "Reproduced: the successful Move bookkeeping leaves the upper descriptor without O_CLOEXEC."
+
+  live-redox:
+    name: Exercise FdGuard::to_upper in a Redox VM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Redoxer
+        run: cargo install redoxer --locked
+
+      - name: Install the Redox toolchain
+        env:
+          TARGET: x86_64-unknown-redox
+        run: redoxer toolchain
+
+      - name: Verify the initially-clear control case in Redox
+        env:
+          TARGET: x86_64-unknown-redox
+        run: redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture
+
+      - name: Require the live CLOEXEC-set regression to fail for the expected reason
+        shell: bash
+        env:
+          TARGET: x86_64-unknown-redox
+        run: |
+          set +e
+          redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$test_status" -eq 0 ]]; then
+            echo "::error::The live Redox regression unexpectedly passed; inspect whether the behavior changed."
+            exit 1
+          fi
+
+          if ! grep -q "to_upper_preserves_set_cloexec_on_live_redox_kernel" live-redox-cloexec-reproduction.log ||
+             ! grep -q "test result: FAILED" live-redox-cloexec-reproduction.log ||
+             ! grep -q "left: 0" live-redox-cloexec-reproduction.log ||
+             ! grep -q "right: 16777216" live-redox-cloexec-reproduction.log; then
+            echo "::error::The live Redox test failed, but not with the expected CLOEXEC assertion."
+            exit 1
+          fi
+
+          echo "Reproduced on a live Redox kernel: FdGuard::to_upper lost O_CLOEXEC."
