@@ -27,16 +27,16 @@ jobs:
         run: rustup toolchain install nightly-2026-05-24 --profile minimal
 
       - name: Verify the initially-clear control case
-        run: cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_keeps_clear_cloexec_clear -- --nocapture
+        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_keeps_clear_cloexec_clear -- --nocapture
 
       - name: Verify failure rollback
-        run: cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_failure_rolls_back_destination_and_preserves_source_flags -- --nocapture
+        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_failure_rolls_back_destination_and_preserves_source_flags -- --nocapture
 
       - name: Require the CLOEXEC-set regression to fail for the expected reason
         shell: bash
         run: |
           set +e
-          cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_preserves_set_cloexec -- --nocapture 2>&1 | tee cloexec-move-reproduction.log
+          RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_preserves_set_cloexec -- --nocapture 2>&1 | tee cloexec-move-reproduction.log
           test_status=${PIPESTATUS[0]}
           set -e
 
