@@ -710,6 +710,86 @@ pub fn dup2(fd: usize, newfd: usize) -> Result<usize> {
     fdcntl(fd, Some(newfd), FileTableVerb::Dup2, 0)
 }
 
+// Prepare the Redox-RT metadata side of a file-table operation before asking the
+// kernel to perform it. Keeping this phase separate lets the tests exercise the
+// exact metadata transaction with a simulated kernel result.
+fn prepare_fdcntl(
+    fdtbl_guard: &mut FdTblInner,
+    fd: usize,
+    new_fd: Option<usize>,
+    cmd: FileTableVerb,
+    target: usize,
+    sync_fd: Option<&FdGuardUpper>,
+) -> Result<Option<(usize, Option<usize>)>> {
+    let _ = fdtbl_guard.get_fd_flags(fd)?;
+
+    match cmd {
+        FileTableVerb::Dup2 | FileTableVerb::Move => {
+            let target_fd = if let Some(nfd) = new_fd {
+                if cmd == FileTableVerb::Dup2 && fd == nfd {
+                    return Ok(None);
+                }
+                nfd
+            } else {
+                fdtbl_guard.get_lowest_available_slot(target)?
+            };
+
+            let old_flags = fdtbl_guard.get_fd_flags(target_fd).ok();
+            fdtbl_guard.override_at(target_fd, sync_fd)?;
+            Ok(Some((target_fd, old_flags)))
+        }
+        FileTableVerb::Swap => {
+            let target_fd = if let Some(nfd) = new_fd {
+                nfd
+            } else {
+                fdtbl_guard.get_lowest_available_slot(target)?
+            };
+            let _ = fdtbl_guard.get_fd_flags(target_fd)?;
+            Ok(Some((target_fd, None)))
+        }
+        _ => Err(Error::new(EINVAL)),
+    }
+}
+
+// Restore the destination metadata when the kernel rejects the operation.
+fn rollback_fdcntl(
+    fdtbl_guard: &mut FdTblInner,
+    cmd: FileTableVerb,
+    out: usize,
+    old_flags: Option<usize>,
+) {
+    if matches!(cmd, FileTableVerb::Dup2 | FileTableVerb::Move) {
+        if let Some(flags) = old_flags {
+            let _ = fdtbl_guard.set_fd_flags(out, flags);
+        } else {
+            let _ = fdtbl_guard.remove(out);
+        }
+    }
+}
+
+// Commit the metadata changes only after the kernel reports success.
+fn commit_fdcntl(
+    fdtbl_guard: &mut FdTblInner,
+    fd: usize,
+    out: usize,
+    cmd: FileTableVerb,
+) {
+    match cmd {
+        FileTableVerb::Swap => {
+            if let (Ok(fd_flags), Ok(target_flags)) =
+                (fdtbl_guard.get_fd_flags(fd), fdtbl_guard.get_fd_flags(out))
+            {
+                let _ = fdtbl_guard.set_fd_flags(fd, target_flags);
+                let _ = fdtbl_guard.set_fd_flags(out, fd_flags);
+            }
+        }
+        FileTableVerb::Move => {
+            let _ = fdtbl_guard.remove(fd);
+        }
+        _ => {}
+    }
+}
+
 pub fn fdcntl(
     fd: usize,
     new_fd: Option<usize>,
@@ -725,42 +805,20 @@ pub fn fdcntl(
     let _siglock = tmp_disable_signals();
 
     let fd_guard = current_filetable().fd.lock();
-    let mut old_flags = None;
-    let out;
-
-    {
+    let (out, old_flags) = {
         let mut fdtbl_guard = current_filetable().inner.lock();
-
-        let _ = fdtbl_guard.get_fd_flags(fd)?;
-
-        out = match cmd {
-            FileTableVerb::Dup2 | FileTableVerb::Move => {
-                let target_fd = if let Some(nfd) = new_fd {
-                    if cmd == FileTableVerb::Dup2 && fd == nfd {
-                        return Ok(fd);
-                    }
-                    nfd
-                } else {
-                    fdtbl_guard.get_lowest_available_slot(target)?
-                };
-
-                old_flags = fdtbl_guard.get_fd_flags(target_fd).ok();
-
-                fdtbl_guard.override_at(target_fd, fd_guard.as_ref())?;
-                target_fd
-            }
-            FileTableVerb::Swap => {
-                let target_fd = if let Some(nfd) = new_fd {
-                    nfd
-                } else {
-                    fdtbl_guard.get_lowest_available_slot(target)?
-                };
-                let _ = fdtbl_guard.get_fd_flags(target_fd)?;
-                target_fd
-            }
-            _ => return Err(Error::new(EINVAL)),
+        let Some(prepared) = prepare_fdcntl(
+            &mut fdtbl_guard,
+            fd,
+            new_fd,
+            cmd,
+            target,
+            fd_guard.as_ref(),
+        )? else {
+            return Ok(fd);
         };
-    }
+        prepared
+    };
 
     let res = {
         let Some(ref sync_fd) = *fd_guard else {
@@ -780,34 +838,11 @@ pub fn fdcntl(
     let mut fdtbl_guard = current_filetable().inner.lock();
 
     if res.is_err() {
-        match cmd {
-            FileTableVerb::Dup2 | FileTableVerb::Move => {
-                if let Some(flags) = old_flags {
-                    let _ = fdtbl_guard.set_fd_flags(out, flags);
-                } else {
-                    let _ = fdtbl_guard.remove(out);
-                }
-            }
-            _ => {}
-        }
+        rollback_fdcntl(&mut fdtbl_guard, cmd, out, old_flags);
         return res;
     }
 
-    match cmd {
-        FileTableVerb::Swap => {
-            if let (Ok(fd_flags), Ok(target_flags)) =
-                (fdtbl_guard.get_fd_flags(fd), fdtbl_guard.get_fd_flags(out))
-            {
-                let _ = fdtbl_guard.set_fd_flags(fd, target_flags);
-                let _ = fdtbl_guard.set_fd_flags(out, fd_flags);
-            }
-        }
-        FileTableVerb::Move => {
-            let _ = fdtbl_guard.remove(fd);
-        }
-        _ => {}
-    }
-
+    commit_fdcntl(&mut fdtbl_guard, fd, out, cmd);
     Ok(out)
 }
 
@@ -2204,5 +2239,103 @@ impl<'a> IntoIterator for &'a FdTblInner {
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
+    }
+}
+
+
+
+#[cfg(test)]
+mod fdcntl_move_tests {
+    use super::*;
+
+    fn table_with_posix_fd(flags: usize) -> (FdTblInner, usize) {
+        let mut table = FdTblInner::new();
+        table.resize(FdTblInner::DEFAULT_CAPACITY);
+        let source_fd = table.add_posix(0, None).unwrap();
+        table.set_fd_flags(source_fd, flags).unwrap();
+        (table, source_fd)
+    }
+
+    #[test]
+    fn fdcntl_move_lower_to_upper_preserves_set_cloexec() {
+        let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
+
+        // This is the metadata phase used by FdGuard::to_upper / FileTableVerb::Move.
+        let (upper_fd, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            None,
+            FileTableVerb::Move,
+            syscall::UPPER_FDTBL_TAG,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(old_flags, None);
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+
+        // Simulate a successful kernel FileTableVerb::Move and commit the same
+        // Redox-RT metadata transition used by fdcntl().
+        commit_fdcntl(&mut table, source_fd, upper_fd, FileTableVerb::Move);
+
+        // get_fd_flags is the backing operation used by F_GETFD; iter() is the
+        // enumeration used by exec's O_CLOEXEC close pass.
+        assert!(table.get_fd_flags(source_fd).is_err());
+        assert_eq!(table.get_fd_flags(upper_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(
+            table.iter().find(|(fd, _)| *fd == upper_fd),
+            Some((upper_fd, O_CLOEXEC))
+        );
+    }
+
+    #[test]
+    fn fdcntl_move_lower_to_upper_keeps_clear_cloexec_clear() {
+        let (mut table, source_fd) = table_with_posix_fd(0);
+        let (upper_fd, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            None,
+            FileTableVerb::Move,
+            syscall::UPPER_FDTBL_TAG,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(old_flags, None);
+        commit_fdcntl(&mut table, source_fd, upper_fd, FileTableVerb::Move);
+
+        assert!(table.get_fd_flags(source_fd).is_err());
+        assert_eq!(table.get_fd_flags(upper_fd).unwrap(), 0);
+        assert_eq!(
+            table.iter().find(|(fd, _)| *fd == upper_fd),
+            Some((upper_fd, 0))
+        );
+    }
+
+    #[test]
+    fn fdcntl_move_failure_rolls_back_destination_and_preserves_source_flags() {
+        let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
+        let (upper_fd, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            None,
+            FileTableVerb::Move,
+            syscall::UPPER_FDTBL_TAG,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        // Simulate a kernel rejection before the source descriptor is consumed.
+        rollback_fdcntl(&mut table, FileTableVerb::Move, upper_fd, old_flags);
+
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert!(table.get_fd_flags(upper_fd).is_err());
+        assert_eq!(
+            table.iter().find(|(fd, _)| *fd == source_fd),
+            Some((source_fd, O_CLOEXEC))
+        );
     }
 }
