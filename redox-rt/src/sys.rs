@@ -2339,3 +2339,70 @@ mod fdcntl_move_tests {
         );
     }
 }
+
+
+// These tests run only inside a real Redox process. Unlike the host metadata
+// tests above, they exercise FdGuard::to_upper(), the live filetable scheme
+// handle, and the kernel's FileTableVerb::Move implementation.
+#[cfg(all(test, target_os = "redox", not(target_env = "gnu")))]
+mod fdcntl_move_runtime_tests {
+    use super::*;
+    use crate::proc::FdGuard;
+    use redox_protocols::protocol::{F_GETFD, F_SETFD, O_CLOEXEC};
+
+    fn open_lower_test_fd() -> FdGuard<false> {
+        // /scheme/sys/uname is present in the standard Redox test image and
+        // provides a stable read-only file for exercising descriptor moves.
+        FdGuard::open("/scheme/sys/uname", syscall::O_RDONLY)
+            .expect("open /scheme/sys/uname as a lower/POSIX descriptor")
+    }
+
+    #[test]
+    fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
+        let lower = open_lower_test_fd();
+        lower
+            .fcntl(F_SETFD, O_CLOEXEC)
+            .expect("set CLOEXEC on the lower descriptor");
+
+        let upper = lower
+            .to_upper()
+            .expect("move the descriptor through FileTableVerb::Move");
+        let upper_fd = upper.as_raw_fd();
+
+        let flags = upper
+            .fcntl(F_GETFD, 0)
+            .expect("read descriptor flags through F_GETFD");
+        assert_eq!(flags & O_CLOEXEC, O_CLOEXEC);
+
+        let table = current_filetable().inner.lock();
+        assert_eq!(
+            table.get_fd_flags(upper_fd).unwrap() & O_CLOEXEC,
+            O_CLOEXEC
+        );
+        assert_eq!(
+            table.iter().find(|(fd, _)| *fd == upper_fd),
+            Some((upper_fd, O_CLOEXEC))
+        );
+    }
+
+    #[test]
+    fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
+        let lower = open_lower_test_fd();
+        let upper = lower
+            .to_upper()
+            .expect("move the descriptor through FileTableVerb::Move");
+        let upper_fd = upper.as_raw_fd();
+
+        let flags = upper
+            .fcntl(F_GETFD, 0)
+            .expect("read descriptor flags through F_GETFD");
+        assert_eq!(flags & O_CLOEXEC, 0);
+
+        let table = current_filetable().inner.lock();
+        assert_eq!(table.get_fd_flags(upper_fd).unwrap() & O_CLOEXEC, 0);
+        assert_eq!(
+            table.iter().find(|(fd, _)| *fd == upper_fd),
+            Some((upper_fd, 0))
+        );
+    }
+}
