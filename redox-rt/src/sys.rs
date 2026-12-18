@@ -2344,10 +2344,9 @@ mod fdcntl_move_tests {
 // These tests run only inside a real Redox process. Unlike the host metadata
 // tests above, they exercise FdGuard::to_upper(), the live filetable scheme
 // handle, and the kernel's FileTableVerb::Move implementation.
-#[cfg(all(test, target_os = "redox", not(target_env = "gnu")))]
+#[cfg(all(test, target_os = "redox"))]
 mod fdcntl_move_runtime_tests {
-    use super::*;
-    use crate::proc::FdGuard;
+    use crate::{current_filetable, proc::FdGuard};
     use redox_protocols::protocol::{F_GETFD, F_SETFD, O_CLOEXEC};
 
     fn open_lower_test_fd() -> FdGuard<false> {
@@ -2358,6 +2357,7 @@ mod fdcntl_move_runtime_tests {
     }
 
     #[test]
+    #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
         let lower = open_lower_test_fd();
         lower
@@ -2386,6 +2386,7 @@ mod fdcntl_move_runtime_tests {
     }
 
     #[test]
+    #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
         let lower = open_lower_test_fd();
         let upper = lower
