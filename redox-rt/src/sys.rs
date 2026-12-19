@@ -2366,40 +2366,55 @@ mod fdcntl_move_runtime_tests {
         let _ = syscall::write(2, message);
     }
 
-    // The stored filetable sync handle may be bound to the initial thread's Context.
-    // Rebind it to this test worker's current Context to isolate that possibility.
+    // The test harness does not initialize the runtime's global filetable
+    // sync handle. Bootstrap it from this worker's own thread handle and refresh
+    // the metadata from the kernel before calling FdGuard::to_upper().
     struct ThreadFiletableSyncFdOverride {
         previous: Option<FdGuardUpper>,
     }
 
     impl ThreadFiletableSyncFdOverride {
         fn install() -> Self {
-            let previous = current_filetable()
-                .take()
-                .expect("current filetable sync fd must be initialized");
+            let previous = current_filetable().take();
 
+            trace(b"[live-test] opening worker-local filetable-binary\n");
             let worker_sync_fd = match RtTcb::current()
                 .thread_fd()
                 .dup_into_upper(b"filetable-binary")
             {
                 Ok(fd) => fd,
                 Err(error) => {
-                    current_filetable().set_fd(previous);
+                    if let Some(previous) = previous {
+                        current_filetable().set_fd(previous);
+                    }
                     panic!("open worker-local filetable sync fd: {error:?}");
                 }
             };
 
-            current_filetable().set_fd(worker_sync_fd);
-            trace(b"[live-test] installed worker-local filetable sync fd\n");
-            Self { previous: Some(previous) }
+            trace(b"[live-test] refreshing worker filetable metadata\n");
+            if let Err(error) = current_filetable().init_from_fd(worker_sync_fd) {
+                let failed_fd = current_filetable().take();
+                drop(failed_fd);
+                if let Some(previous) = previous {
+                    current_filetable().set_fd(previous);
+                }
+                panic!("initialize worker-local filetable metadata: {error:?}");
+            }
+
+            trace(b"[live-test] worker-local filetable sync ready\n");
+            Self { previous }
         }
     }
 
     impl Drop for ThreadFiletableSyncFdOverride {
         fn drop(&mut self) {
+            let worker_sync_fd = current_filetable().take();
+            drop(worker_sync_fd);
             if let Some(previous) = self.previous.take() {
                 current_filetable().set_fd(previous);
-                trace(b"[live-test] restored original filetable sync fd\n");
+                trace(b"[live-test] restored previous filetable sync fd\n");
+            } else {
+                trace(b"[live-test] cleared worker-local filetable sync fd\n");
             }
         }
     }
