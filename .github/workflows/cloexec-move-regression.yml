@@ -40,12 +40,6 @@ jobs:
           test_status=${PIPESTATUS[0]}
           set -e
 
-          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
-            echo "::error::The live regression timed out; this is infrastructure failure, not an expected assertion."
-            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
-            exit 124
-          fi
-
           if [[ "$test_status" -eq 0 ]]; then
             echo "::error::The regression unexpectedly passed; inspect whether the behavior changed."
             exit 1
@@ -71,8 +65,8 @@ jobs:
     timeout-minutes: 45
     env:
       # Print the exact QEMU invocation and retain guest-error diagnostics for bounded live runs.
-    REDOXER_QEMU_BINARY: qemu-system-x86_64
-    REDOXER_QEMU_ARGS: "-smp 1 -d guest_errors -D /tmp/cloexec-qemu.log"
+      REDOXER_QEMU_BINARY: qemu-system-x86_64
+      REDOXER_QEMU_ARGS: "-smp 1 -d guest_errors -D /tmp/cloexec-qemu.log"
     steps:
       - name: Link the preinstalled Redoxer state into the runner home
         run: ln -sfn /root/.redoxer "$HOME/.redoxer"
@@ -112,6 +106,12 @@ jobs:
           timeout --signal=TERM --kill-after=10s 180s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
           test_status=${PIPESTATUS[0]}
           set -e
+
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The live regression timed out; this is infrastructure failure, not an expected assertion."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
 
           if [[ "$test_status" -eq 0 ]]; then
             echo "::error::The live Redox regression unexpectedly passed; inspect whether the behavior changed."
