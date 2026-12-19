@@ -122,3 +122,30 @@ The same log shows the expected assertion panic followed by `redox-rt` abort and
 Commit `c227853dde5a29a0fce7397ae81fe1692958e1ee` (`test: report live CLOEXEC mismatch without aborting guest`) changes the live regression test to return `Result<(), alloc::string::String>`. It reports the same `left/right` values with a normal test failure, checks `F_GETFD`, `FdTblInner::get_fd_flags()` and `iter()`, and avoids panicking for the expected metadata mismatch. Run #22 is validating that the harness and workflow now terminate normally and classify the exact expected failure as a successful reproduction.
 
 This confirms the audit hypothesis at the live-kernel boundary. Stage 2's **functional reproduction criterion is met**. The remaining work is workflow/test-harness cleanup and recording its final clean run status. No functional production fix has been implemented.
+
+
+## Clean end-to-end CI classification (run #23, 2026-12-18/19)
+
+[Run #23](https://github.com/danimesq/relibc/actions/runs/50431467466), commit `6bd67b2edf60b8bff0acf6a68da2ef20df1cfffc`, completed successfully in both jobs:
+
+- Host bookkeeping job: success. The clear-CLOEXEC control and rollback tests passed; the set-CLOEXEC bookkeeping test reproduced `left: 0`, `right: 16777216`.
+- Live Redox VM job: success. The initially-clear live control passed; the set-CLOEXEC live probe then completed normally and emitted the exact marker:
+  `CLOEXEC_MOVE_REPRODUCED left: 0 right: 16777216 table: 0 iter: 0`.
+
+The live log also confirms, in order, worker-local filetable initialization, successful `F_SETFD`, successful `FileTableVerb::Move`, successful `F_GETFD`, and zero CLOEXEC bits in both `FdTblInner::get_fd_flags()` and `FdTblInner::iter()`.
+
+### Why this workflow run is green
+
+The live regression is intentionally a *probe*, not an ordinary failing Rust assertion. Runs #21 and #22 conclusively demonstrated that the guest's panic-abort behavior, and then its handling of a nonzero test result, caused `redoxerd` to abort before QEMU could exit normally. Those runs still provided the exact functional evidence, but the CI job ended via its 120-second timeout.
+
+The final probe therefore emits one of two explicit outcomes and returns normally:
+- `CLOEXEC_MOVE_REPRODUCED ...`: the bit is missing from `F_GETFD` and both Redox-RT metadata views. The workflow accepts only this exact signature.
+- `CLOEXEC_MOVE_PRESERVED ...`: the bit survived. The workflow fails and requires the audit hypothesis to be revised.
+
+The workflow additionally rejects timeout, nonzero Redoxer exit, missing test completion, absent marker, or the preservation marker. Consequently, run #23 being green means the *expected regression was detected and classified*, not that the CLOEXEC behavior passed.
+
+### Stage 2 disposition
+
+The required functional criterion is met: the initially-clear control passed in a real Redox VM, and the set-CLOEXEC case crossed into the real kernel, completed Move and F_GETFD, and reported exactly the missing `O_CLOEXEC` bit. The live kernel behavior confirms the audit hypothesis.
+
+Stage 2's reproduction work is complete. The branch remains unmerged and no production fix has been applied. The next separate work item is to design and implement the functional fix with its own commits, then update the probe expectations so both live tests pass after the fix. Keep the host bookkeeping coverage and failure-rollback test.
