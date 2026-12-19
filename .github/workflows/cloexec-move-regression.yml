@@ -99,7 +99,7 @@ jobs:
             exit "$test_status"
           fi
 
-      - name: Require the live CLOEXEC-set regression to fail for the expected reason
+      - name: Require the live CLOEXEC-set probe to report the expected loss
         shell: bash
         run: |
           set +e
@@ -108,21 +108,29 @@ jobs:
           set -e
 
           if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
-            echo "::error::The live regression exceeded the 120-second diagnostic limit; this is infrastructure failure, not an expected assertion."
+            echo "::error::The live regression probe exceeded 120 seconds; this is infrastructure failure."
             if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
             exit 124
           fi
 
-          if [[ "$test_status" -eq 0 ]]; then
-            echo "::error::The live Redox regression unexpectedly passed; inspect whether the behavior changed."
-            exit 1
+          if [[ "$test_status" -ne 0 ]]; then
+            echo "::error::The live regression probe did not exit cleanly; this is infrastructure/test-harness failure."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit "$test_status"
           fi
 
           if ! grep -q "to_upper_preserves_set_cloexec_on_live_redox_kernel" live-redox-cloexec-reproduction.log ||
-             ! grep -q "test result: FAILED" live-redox-cloexec-reproduction.log ||
-             ! grep -q "left: 0" live-redox-cloexec-reproduction.log ||
-             ! grep -q "right: 16777216" live-redox-cloexec-reproduction.log; then
-            echo "::error::The live Redox test failed, but not with the expected CLOEXEC assertion."
+             ! grep -q "test result: ok" live-redox-cloexec-reproduction.log; then
+            echo "::error::The live regression probe did not complete normally."
+            exit 1
+          fi
+
+          if ! grep -q "CLOEXEC_MOVE_REPRODUCED left: 0 right: 16777216 table: 0 iter: 0" live-redox-cloexec-reproduction.log; then
+            if grep -q "CLOEXEC_MOVE_PRESERVED" live-redox-cloexec-reproduction.log; then
+              echo "::error::The live kernel preserved O_CLOEXEC; the regression hypothesis must be revised."
+            else
+              echo "::error::The live probe completed without the exact expected CLOEXEC-loss signature."
+            fi
             exit 1
           fi
 
