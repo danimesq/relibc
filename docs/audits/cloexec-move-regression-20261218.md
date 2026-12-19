@@ -149,3 +149,51 @@ The workflow additionally rejects timeout, nonzero Redoxer exit, missing test co
 The required functional criterion is met: the initially-clear control passed in a real Redox VM, and the set-CLOEXEC case crossed into the real kernel, completed Move and F_GETFD, and reported exactly the missing `O_CLOEXEC` bit. The live kernel behavior confirms the audit hypothesis.
 
 Stage 2's reproduction work is complete. The branch remains unmerged and no production fix has been applied. The next separate work item is to design and implement the functional fix with its own commits, then update the probe expectations so both live tests pass after the fix. Keep the host bookkeeping coverage and failure-rollback test.
+
+
+## Functional fix and clean end-to-end validation (2026-12-19)
+
+The functional fix was committed separately from the reproduction/audit history:
+
+- Commit: [`cc255aae3725e20fb7d38f0d6e2e7476a1720727`](https://github.com/danimesq/relibc/commit/cc255aae3725e20fb7d38f0d6e2e7476a1720727)
+- Message: `fix(redox-rt): preserve CLOEXEC flags across Move`
+- Parent: `d8efb433ba3b96bd5938a200ad1b1016529642ed`
+- Changed files: `redox-rt/src/sys.rs` and `.github/workflows/cloexec-move-regression.yml`.
+
+### Implementation
+
+`prepare_fdcntl()` now captures the source descriptor flags before staging the destination. For `FileTableVerb::Move` only, it applies those flags to the staged destination metadata after `override_at()`. If applying the flags fails, the destination metadata is rolled back before returning the error. The source remains untouched until the kernel confirms the operation and `commit_fdcntl()` removes it.
+
+`Dup2` continues to initialize the replacement destination without `O_CLOEXEC`; `Swap` remains staged and exchanges flags in `commit_fdcntl()`. The rollback path continues restoring the destination's previous flags, including when the destination existed before the operation.
+
+### Regression coverage
+
+The host metadata suite now contains six tests, all passing:
+
+- set and clear `O_CLOEXEC` across lower-to-upper Move;
+- failure rollback with an initially vacant destination;
+- failure rollback restoring an existing destination's flags;
+- `Dup2` clearing `O_CLOEXEC` on the replaced destination;
+- `Swap` exchanging the source and destination metadata.
+
+The live Redox workflow retains both integrated VM checks: the initially-clear control and the CLOEXEC-set regression test. The latter now requires the exact preserved signature rather than accepting the reproduction marker.
+
+### Run #24: functional fix verified
+
+[GitHub Actions Run #24](https://github.com/danimesq/relibc/actions/runs/50483452041), for commit `cc255aae3725e20fb7d38f0d6e2e7476a1720727`, completed successfully in both jobs:
+
+- Host metadata suite: `6 passed; 0 failed`.
+- Redox VM initially-clear control: passed.
+- Redox VM CLOEXEC-set test: passed after successful `F_SETFD`, `FileTableVerb::Move`, and `F_GETFD`.
+
+The live job emitted:
+
+```text
+CLOEXEC_MOVE_PRESERVED left: 16777216 right: 16777216 table: 16777216 iter: 16777216
+```
+
+This confirms that `O_CLOEXEC` survives the real lower-to-upper transfer and is visible through `F_GETFD`, `FdTblInner::get_fd_flags()`, and `FdTblInner::iter()`.
+
+The workflow now treats the previous `CLOEXEC_MOVE_REPRODUCED` signature as a failure. A green run therefore means the behavior is fixed, not merely reproduced.
+
+The functional fix remains on `audit/cloexec-move-regression-20261218`; it has not been merged into `main`. No reset, rebase, squash, or force-push was used.
