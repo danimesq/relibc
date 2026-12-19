@@ -2350,10 +2350,10 @@ mod fdcntl_move_runtime_tests {
     use redox_protocols::protocol::{F_GETFD, F_SETFD, O_CLOEXEC};
 
     fn open_lower_test_fd() -> FdGuard<false> {
-        // /scheme/sys/uname is present in the standard Redox test image and
-        // provides a stable read-only file for exercising descriptor moves.
-        FdGuard::open("/scheme/sys/uname", syscall::O_RDONLY)
-            .expect("open /scheme/sys/uname as a lower/POSIX descriptor")
+        // The pinned Redoxer base image explicitly enables the null scheme.
+        // Use its stable root endpoint rather than assuming a sys-scheme node exists.
+        FdGuard::open("/scheme/null", syscall::O_RDONLY)
+            .expect("open /scheme/null as a lower/POSIX descriptor")
     }
 
     #[test]
