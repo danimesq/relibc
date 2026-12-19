@@ -58,30 +58,27 @@ jobs:
   live-redox:
     name: Exercise FdGuard::to_upper in a Redox VM
     runs-on: ubuntu-24.04
+    # Pin the prebuilt image so the Redox toolchain and QEMU image are reproducible.
+    # This is the official Redox CI image recommended by the Redox Book.
+    container:
+      image: redoxos/redoxer@sha256:cc4a8322efcb5272230b1f84f70f72690f675ad5d56cebf235aef7b98c387f68
     timeout-minutes: 45
+    env:
+      REDOXER_QEMU_ARGS: "-smp 1"
     steps:
+      - name: Link the preinstalled Redoxer state into the runner home
+        run: ln -sfn /root/.redoxer "$HOME/.redoxer"
+
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Install Redoxer
-        run: cargo install redoxer --locked
-
-      - name: Install the Redox toolchain
-        env:
-          TARGET: x86_64-unknown-redox
-        run: redoxer toolchain
-
       - name: Verify the initially-clear control case in Redox
-        env:
-          TARGET: x86_64-unknown-redox
         run: redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture
 
       - name: Require the live CLOEXEC-set regression to fail for the expected reason
         shell: bash
-        env:
-          TARGET: x86_64-unknown-redox
         run: |
           set +e
           redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
