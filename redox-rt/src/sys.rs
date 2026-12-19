@@ -2421,43 +2421,61 @@ mod fdcntl_move_runtime_tests {
 
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
-    fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
+    fn to_upper_preserves_set_cloexec_on_live_redox_kernel(
+    ) -> core::result::Result<(), alloc::string::String> {
         let lower = duplicate_lower_test_fd();
         let _sync_fd_override = ThreadFiletableSyncFdOverride::install();
         trace(b"[live-regression] setting O_CLOEXEC on lower fd\n");
         lower
             .fcntl(F_SETFD, O_CLOEXEC)
-            .expect("set CLOEXEC on the lower descriptor");
+            .map_err(|error| alloc::format!("F_SETFD failed: {error:?}"))?;
         trace(b"[live-regression] F_SETFD completed\n");
 
         trace(b"[live-test] moving lower fd to upper\n");
         let upper = lower
             .to_upper()
-            .expect("move the descriptor through FileTableVerb::Move");
+            .map_err(|error| alloc::format!("FileTableVerb::Move failed: {error:?}"))?;
         let upper_fd = upper.as_raw_fd();
         trace(b"[live-test] Move returned upper fd\n");
 
         trace(b"[live-test] issuing F_GETFD\n");
         let flags = upper
             .fcntl(F_GETFD, 0)
-            .expect("read descriptor flags through F_GETFD");
+            .map_err(|error| alloc::format!("F_GETFD failed: {error:?}"))?;
         trace(b"[live-test] F_GETFD returned\n");
-        assert_eq!(flags & O_CLOEXEC, O_CLOEXEC);
 
         trace(b"[live-test] locking current filetable\n");
         let table = current_filetable().inner.lock();
         trace(b"[live-test] reading filetable flags\n");
-        assert_eq!(
-            table.get_fd_flags(upper_fd).unwrap() & O_CLOEXEC,
-            O_CLOEXEC
-        );
-        assert_eq!(
-            table.iter().find(|(fd, _)| *fd == upper_fd),
-            Some((upper_fd, O_CLOEXEC))
-        );
-        trace(b"[live-regression] all assertions passed\n");
-    }
+        let table_flags = table
+            .get_fd_flags(upper_fd)
+            .map_err(|error| alloc::format!("filetable get_fd_flags failed: {error:?}"))?;
+        let iter_flags = table
+            .iter()
+            .find(|(fd, _)| *fd == upper_fd)
+            .map(|(_, fd_flags)| fd_flags)
+            .ok_or_else(|| alloc::format!("upper fd {upper_fd} missing from filetable iter"))?;
 
+        let f_getfd_cloexec = flags & O_CLOEXEC;
+        let table_cloexec = table_flags & O_CLOEXEC;
+        let iter_cloexec = iter_flags & O_CLOEXEC;
+        if f_getfd_cloexec != O_CLOEXEC
+            || table_cloexec != O_CLOEXEC
+            || iter_cloexec != O_CLOEXEC
+        {
+            let failure = alloc::format!(
+                "left: {f_getfd_cloexec}\nright: {O_CLOEXEC}\n\
+                 filetable.get_fd_flags: {table_cloexec}\n\
+                 filetable.iter: {iter_cloexec}"
+            );
+            trace(failure.as_bytes());
+            trace(b"\n");
+            return Err(failure);
+        }
+
+        trace(b"[live-regression] all assertions passed\n");
+        Ok(())
+    }
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
