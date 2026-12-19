@@ -1,4 +1,4 @@
-name: CLOEXEC FileTableVerb::Move reproduction
+name: CLOEXEC FileTableVerb::Move regression
 
 on:
   push:
@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  reproduce:
-    name: Reproduce lower-to-upper CLOEXEC metadata loss
+  host:
+    name: Verify filetable metadata bookkeeping
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -26,37 +26,11 @@ jobs:
       - name: Install the repository Rust toolchain
         run: rustup toolchain install nightly-2026-05-24 --profile minimal
 
-      - name: Verify the initially-clear control case
-        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_keeps_clear_cloexec_clear -- --nocapture
-
-      - name: Verify failure rollback
-        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_failure_rolls_back_destination_and_preserves_source_flags -- --nocapture
-
-      - name: Require the CLOEXEC-set regression to fail for the expected reason
-        shell: bash
-        run: |
-          set +e
-          RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_lower_to_upper_preserves_set_cloexec -- --nocapture 2>&1 | tee cloexec-move-reproduction.log
-          test_status=${PIPESTATUS[0]}
-          set -e
-
-          if [[ "$test_status" -eq 0 ]]; then
-            echo "::error::The regression unexpectedly passed; inspect whether the behavior changed."
-            exit 1
-          fi
-
-          if ! grep -q "fdcntl_move_lower_to_upper_preserves_set_cloexec" cloexec-move-reproduction.log ||
-             ! grep -q "test result: FAILED" cloexec-move-reproduction.log ||
-             ! grep -q "left: 0" cloexec-move-reproduction.log ||
-             ! grep -q "right: 16777216" cloexec-move-reproduction.log; then
-            echo "::error::The test failed, but not with the expected CLOEXEC metadata-loss assertion."
-            exit 1
-          fi
-
-          echo "Reproduced: the successful Move bookkeeping leaves the upper descriptor without O_CLOEXEC."
+      - name: Run host filetable metadata tests
+        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_tests -- --nocapture
 
   live-redox:
-    name: Exercise FdGuard::to_upper in a Redox VM
+    name: Verify FdGuard::to_upper in a Redox VM
     runs-on: ubuntu-24.04
     # Pin the prebuilt image so the Redox toolchain and QEMU image are reproducible.
     # This is the official Redox CI image recommended by the Redox Book.
@@ -99,39 +73,39 @@ jobs:
             exit "$test_status"
           fi
 
-      - name: Require the live CLOEXEC-set probe to report the expected loss
+      - name: Require the live CLOEXEC-set transfer to preserve flags
         shell: bash
         run: |
           set +e
-          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
+          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-regression.log
           test_status=${PIPESTATUS[0]}
           set -e
 
           if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
-            echo "::error::The live regression probe exceeded 120 seconds; this is infrastructure failure."
+            echo "::error::The live CLOEXEC regression test exceeded 120 seconds; this is infrastructure failure."
             if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
             exit 124
           fi
 
           if [[ "$test_status" -ne 0 ]]; then
-            echo "::error::The live regression probe did not exit cleanly; this is infrastructure/test-harness failure."
+            echo "::error::The live CLOEXEC test did not exit cleanly; this is infrastructure/test-harness failure."
             if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
             exit "$test_status"
           fi
 
-          if ! grep -q "to_upper_preserves_set_cloexec_on_live_redox_kernel" live-redox-cloexec-reproduction.log ||
-             ! grep -q "test result: ok" live-redox-cloexec-reproduction.log; then
-            echo "::error::The live regression probe did not complete normally."
+          if ! grep -q "to_upper_preserves_set_cloexec_on_live_redox_kernel" live-redox-cloexec-regression.log ||
+             ! grep -q "test result: ok" live-redox-cloexec-regression.log; then
+            echo "::error::The live CLOEXEC test did not complete normally."
             exit 1
           fi
 
-          if ! grep -q "CLOEXEC_MOVE_REPRODUCED left: 0 right: 16777216 table: 0 iter: 0" live-redox-cloexec-reproduction.log; then
-            if grep -q "CLOEXEC_MOVE_PRESERVED" live-redox-cloexec-reproduction.log; then
-              echo "::error::The live kernel preserved O_CLOEXEC; the regression hypothesis must be revised."
+          if ! grep -q "CLOEXEC_MOVE_PRESERVED left: 16777216 right: 16777216 table: 16777216 iter: 16777216" live-redox-cloexec-regression.log; then
+            if grep -q "CLOEXEC_MOVE_REPRODUCED" live-redox-cloexec-regression.log; then
+              echo "::error::The live kernel still loses O_CLOEXEC during Move."
             else
-              echo "::error::The live probe completed without the exact expected CLOEXEC-loss signature."
+              echo "::error::The live test completed without the exact CLOEXEC-preserved signature."
             fi
             exit 1
           fi
 
-          echo "Reproduced on a live Redox kernel: FdGuard::to_upper lost O_CLOEXEC."
+          echo "Verified on a live Redox kernel: FileTableVerb::Move preserves O_CLOEXEC."

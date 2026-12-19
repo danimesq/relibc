@@ -721,7 +721,7 @@ fn prepare_fdcntl(
     target: usize,
     sync_fd: Option<&FdGuardUpper>,
 ) -> Result<Option<(usize, Option<usize>)>> {
-    let _ = fdtbl_guard.get_fd_flags(fd)?;
+    let source_flags = fdtbl_guard.get_fd_flags(fd)?;
 
     match cmd {
         FileTableVerb::Dup2 | FileTableVerb::Move => {
@@ -736,6 +736,12 @@ fn prepare_fdcntl(
 
             let old_flags = fdtbl_guard.get_fd_flags(target_fd).ok();
             fdtbl_guard.override_at(target_fd, sync_fd)?;
+            if cmd == FileTableVerb::Move {
+                if let Err(error) = fdtbl_guard.set_fd_flags(target_fd, source_flags) {
+                    rollback_fdcntl(fdtbl_guard, cmd, target_fd, old_flags);
+                    return Err(error);
+                }
+            }
             Ok(Some((target_fd, old_flags)))
         }
         FileTableVerb::Swap => {
@@ -2256,6 +2262,10 @@ mod fdcntl_move_tests {
         (table, source_fd)
     }
 
+    fn add_upper_fd(table: &mut FdTblInner, flags: usize) -> usize {
+        table.insert_upper(flags, None).unwrap() | syscall::UPPER_FDTBL_TAG
+    }
+
     #[test]
     fn fdcntl_move_lower_to_upper_preserves_set_cloexec() {
         let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
@@ -2274,6 +2284,7 @@ mod fdcntl_move_tests {
 
         assert_eq!(old_flags, None);
         assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(upper_fd).unwrap(), O_CLOEXEC);
 
         // Simulate a successful kernel FileTableVerb::Move and commit the same
         // Redox-RT metadata transition used by fdcntl().
@@ -2312,6 +2323,87 @@ mod fdcntl_move_tests {
             table.iter().find(|(fd, _)| *fd == upper_fd),
             Some((upper_fd, 0))
         );
+    }
+
+    #[test]
+    fn fdcntl_dup2_clears_cloexec_on_replaced_destination() {
+        let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
+        let target_fd = add_upper_fd(&mut table, O_CLOEXEC);
+
+        let (out, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            Some(target_fd),
+            FileTableVerb::Dup2,
+            0,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(out, target_fd);
+        assert_eq!(old_flags, Some(O_CLOEXEC));
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), 0);
+
+        commit_fdcntl(&mut table, source_fd, out, FileTableVerb::Dup2);
+
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), 0);
+    }
+
+    #[test]
+    fn fdcntl_swap_transfers_cloexec_metadata_with_descriptors() {
+        let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
+        let target_fd = add_upper_fd(&mut table, 0);
+
+        let (out, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            Some(target_fd),
+            FileTableVerb::Swap,
+            syscall::UPPER_FDTBL_TAG,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(out, target_fd);
+        assert_eq!(old_flags, None);
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), 0);
+
+        commit_fdcntl(&mut table, source_fd, out, FileTableVerb::Swap);
+
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), 0);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), O_CLOEXEC);
+    }
+
+    #[test]
+    fn fdcntl_move_failure_restores_existing_destination_flags() {
+        let (mut table, source_fd) = table_with_posix_fd(O_CLOEXEC);
+        let target_fd = add_upper_fd(&mut table, 0);
+
+        let (out, old_flags) = prepare_fdcntl(
+            &mut table,
+            source_fd,
+            Some(target_fd),
+            FileTableVerb::Move,
+            syscall::UPPER_FDTBL_TAG,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(out, target_fd);
+        assert_eq!(old_flags, Some(0));
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), O_CLOEXEC);
+
+        rollback_fdcntl(&mut table, FileTableVerb::Move, out, old_flags);
+
+        assert_eq!(table.get_fd_flags(source_fd).unwrap(), O_CLOEXEC);
+        assert_eq!(table.get_fd_flags(target_fd).unwrap(), 0);
     }
 
     #[test]
@@ -2471,7 +2563,15 @@ mod fdcntl_move_runtime_tests {
             return;
         }
 
-        trace(b"CLOEXEC_MOVE_PRESERVED left: 16777216 right: 16777216\n");
+        let outcome = alloc::format!(
+            "CLOEXEC_MOVE_PRESERVED left: {} right: {} table: {} iter: {}",
+            f_getfd_cloexec,
+            O_CLOEXEC,
+            table_cloexec,
+            iter_cloexec
+        );
+        trace(outcome.as_bytes());
+        trace(b"\n");
     }
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
