@@ -1,12 +1,12 @@
 # CLOEXEC FileTableVerb::Move audit (2026-12-18)
 
-## Status at 2026-12-18 22:59 America/Sao_Paulo
+## Status at 2026-12-18 23:21 America/Sao_Paulo
 
-Stage 2 is **not complete**. The host bookkeeping regression is reproducible, but neither live Redox test has yet completed successfully. No production fix has been applied.
+The live kernel regression is **confirmed**. The initially-clear live control passed in a real Redox VM, and the CLOEXEC-set live test reached `F_GETFD` after a successful `FileTableVerb::Move`, producing exactly `left: 0`, `right: 16777216`. The first end-to-end CI attempt then timed out because the expected `assert_eq!` panic aborts the Redox test process and the guest's `redoxerd`/QEMU shutdown path does not complete. A follow-up test-only commit replaces that assertion with a normal `Result::Err`, preserving the same diagnostic signature so the test harness can exit cleanly. Run #22 is validating the graceful failure classification. No production fix has been applied.
 
 Repository: https://github.com/danimesq/relibc  
 Branch: `audit/cloexec-move-regression-20261218`  
-Latest source commit at the time of this note: `24f7d572bd4863ee7734a5898522897f5002e7e4`  
+Latest source commit at the time of this note: `c227853dde5a29a0fce7397ae81fe1692958e1ee`  
 Compare: https://github.com/danimesq/relibc/compare/main...audit/cloexec-move-regression-20261218
 
 The branch preserves its existing history. No reset, force-push, squash, rebase, or destructive history edit was used.
@@ -95,3 +95,30 @@ These are infrastructure/diagnostic/test commits only. No commit in this sequenc
 4. Only after the live control passes, run the CLOEXEC-set test. A live regression is confirmed only if it reaches the post-move checks and fails with exactly `left: 0`, `right: 16777216`.
 5. If the live regression passes, investigate the divergence and revise the hypothesis. If it fails before the move or times out, classify it as infrastructure/test-harness failure.
 6. Update this note with the run result and next evidence. Do not merge this branch into `main` until the live behavior is understood and the audit has a defensible conclusion.
+
+
+## Confirmed kernel reproduction and target triple clarification (2026-12-18 23:21 BRT)
+
+The exact Redox Rust target is `x86_64-unknown-redox`, including the final `x`. This is confirmed by `danimesq/redoxer/src/lib.rs` in its `SUPPORTED_TARGETS` list. The guest crash log showed `/root/target/x86_64-unknown-redo` because `danimesq/kernel/src/context/context.rs` defines `CONTEXT_NAME_CAPAC: usize = 32`; the context name is a 32-byte `ArrayString`, while `/root/target/x86_64-unknown-redox` is 33 bytes. The final character is truncated in the displayed process name. It is not a malformed Rust target.
+
+Run #20 ([workflow run](https://github.com/danimesq/relibc/actions/runs/50428648159)) revealed that the test process's `current_filetable().fd` started as `None`. The experiment failed at its own `expect` before it could open a worker-local sync handle. This establishes that the libtest runtime does not initialize the global Redox-RT filetable handle in this test process.
+
+The worker fixture was corrected in commit `36ab1f15b807a8f793ef088b034eb32b941ece61` (`test: initialize worker filetable before live move`):
+- duplicate inherited stdout with `F_DUPFD`;
+- open `filetable-binary` from `RtTcb::current().thread_fd()`;
+- initialize the Redox-RT filetable with `current_filetable().init_from_fd(worker_sync_fd)`, which refreshes kernel descriptor state and populates the local metadata;
+- remove the temporary sync handle at test end and restore any previous handle.
+
+Run #21 ([workflow run](https://github.com/danimesq/relibc/actions/runs/50430509888)) is the first complete functional reproduction at the kernel boundary:
+- live initially-clear control passed;
+- CLOEXEC-set test successfully duplicated the inherited descriptor;
+- worker-local filetable initialization completed;
+- `F_SETFD` completed;
+- `FileTableVerb::Move` returned successfully;
+- `F_GETFD` returned and the assertion failed with exactly `left: 0`, `right: 16777216`.
+
+The same log shows the expected assertion panic followed by `redox-rt` abort and an invalid-opcode fault in `redoxerd`; QEMU was then stopped by the 120-second timeout. Thus the functional regression is confirmed, but the workflow did not yet classify it as an expected test failure because panic-abort prevented the Rust test harness from printing `test result: FAILED`.
+
+Commit `c227853dde5a29a0fce7397ae81fe1692958e1ee` (`test: report live CLOEXEC mismatch without aborting guest`) changes the live regression test to return `Result<(), alloc::string::String>`. It reports the same `left/right` values with a normal test failure, checks `F_GETFD`, `FdTblInner::get_fd_flags()` and `iter()`, and avoids panicking for the expected metadata mismatch. Run #22 is validating that the harness and workflow now terminate normally and classify the exact expected failure as a successful reproduction.
+
+This confirms the audit hypothesis at the live-kernel boundary. Stage 2's **functional reproduction criterion is met**. The remaining work is workflow/test-harness cleanup and recording its final clean run status. No functional production fix has been implemented.
