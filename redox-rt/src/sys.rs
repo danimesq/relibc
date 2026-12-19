@@ -2369,7 +2369,6 @@ mod fdcntl_move_runtime_tests {
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
-        const TEST: &str = "live-regression";
         let lower = duplicate_lower_test_fd();
         trace(b"[live-regression] setting O_CLOEXEC on lower fd\n");
         lower
@@ -2408,7 +2407,6 @@ mod fdcntl_move_runtime_tests {
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
-        const TEST: &str = "live-control";
         let lower = duplicate_lower_test_fd();
         trace(b"[live-test] moving lower fd to upper\n");
         let upper = lower
