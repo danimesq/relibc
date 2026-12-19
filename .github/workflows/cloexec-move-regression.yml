@@ -103,12 +103,12 @@ jobs:
         shell: bash
         run: |
           set +e
-          timeout --signal=TERM --kill-after=10s 180s redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-control.log
+          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-control.log
           test_status=${PIPESTATUS[0]}
           set -e
 
           if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
-            echo "::error::The live control exceeded the 180-second diagnostic limit."
+            echo "::error::The live control exceeded the 120-second diagnostic limit."
             if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
             exit 124
           fi
@@ -123,12 +123,12 @@ jobs:
         shell: bash
         run: |
           set +e
-          timeout --signal=TERM --kill-after=10s 180s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
+          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
           test_status=${PIPESTATUS[0]}
           set -e
 
           if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
-            echo "::error::The live regression timed out; this is infrastructure failure, not an expected assertion."
+            echo "::error::The live regression exceeded the 120-second diagnostic limit; this is infrastructure failure, not an expected assertion."
             if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
             exit 124
           fi
