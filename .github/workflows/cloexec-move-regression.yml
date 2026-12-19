@@ -40,6 +40,12 @@ jobs:
           test_status=${PIPESTATUS[0]}
           set -e
 
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The live regression timed out; this is infrastructure failure, not an expected assertion."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
+
           if [[ "$test_status" -eq 0 ]]; then
             echo "::error::The regression unexpectedly passed; inspect whether the behavior changed."
             exit 1
@@ -64,7 +70,9 @@ jobs:
       image: redoxos/redoxer@sha256:cc4a8322efcb5272230b1f84f70f72690f675ad5d56cebf235aef7b98c387f68
     timeout-minutes: 45
     env:
-      REDOXER_QEMU_ARGS: "-smp 1"
+      # Print the exact QEMU invocation and retain guest-error diagnostics for bounded live runs.
+    REDOXER_QEMU_BINARY: qemu-system-x86_64
+    REDOXER_QEMU_ARGS: "-smp 1 -d guest_errors -D /tmp/cloexec-qemu.log"
     steps:
       - name: Link the preinstalled Redoxer state into the runner home
         run: ln -sfn /root/.redoxer "$HOME/.redoxer"
@@ -78,13 +86,30 @@ jobs:
           submodules: recursive
 
       - name: Verify the initially-clear control case in Redox
-        run: redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=10s 180s redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-control.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The live control exceeded the 180-second diagnostic limit."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
+
+          if [[ "$test_status" -ne 0 ]]; then
+            echo "::error::The live control failed before exercising the CLOEXEC regression."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit "$test_status"
+          fi
 
       - name: Require the live CLOEXEC-set regression to fail for the expected reason
         shell: bash
         run: |
           set +e
-          redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
+          timeout --signal=TERM --kill-after=10s 180s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-reproduction.log
           test_status=${PIPESTATUS[0]}
           set -e
 
