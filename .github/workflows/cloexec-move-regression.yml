@@ -79,6 +79,26 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Verify the Redox root-filesystem fixture
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=10s 120s redoxer exec cat /etc/hostname 2>&1 | tee live-redox-fixture.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The Redox fixture preflight exceeded the 120-second limit."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
+
+          if [[ "$test_status" -ne 0 ]] || ! grep -q "redox" live-redox-fixture.log; then
+            echo "::error::The pinned Redox guest did not expose its configured /etc/hostname fixture."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 1
+          fi
+
       - name: Verify the initially-clear control case in Redox
         shell: bash
         run: |
