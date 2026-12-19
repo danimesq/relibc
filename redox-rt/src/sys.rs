@@ -2349,32 +2349,44 @@ mod fdcntl_move_runtime_tests {
     use crate::{current_filetable, proc::FdGuard};
     use redox_protocols::protocol::{F_GETFD, F_SETFD, O_CLOEXEC};
 
-    fn open_lower_test_fd() -> FdGuard<false> {
+    fn open_lower_test_fd(test_name: &str) -> FdGuard<false> {
+        eprintln!("[{test_name}] opening /etc/hostname");
         // Redoxer's base configuration installs /etc/hostname as a regular
         // root-filesystem file. Avoid optional scheme endpoints in this fixture.
-        FdGuard::open("/etc/hostname", syscall::O_RDONLY)
-            .expect("open /etc/hostname as a lower/POSIX descriptor")
+        let fd = FdGuard::open("/etc/hostname", syscall::O_RDONLY)
+            .expect("open /etc/hostname as a lower/POSIX descriptor");
+        eprintln!("[{test_name}] opened lower fd {}", fd.as_c_fd().unwrap_or(-1));
+        fd
     }
 
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
-        let lower = open_lower_test_fd();
+        const TEST: &str = "live-regression";
+        let lower = open_lower_test_fd(TEST);
+        eprintln!("[{TEST}] setting O_CLOEXEC on lower fd");
         lower
             .fcntl(F_SETFD, O_CLOEXEC)
             .expect("set CLOEXEC on the lower descriptor");
+        eprintln!("[{TEST}] F_SETFD completed");
 
+        eprintln!("[{TEST}] moving lower fd to upper");
         let upper = lower
             .to_upper()
             .expect("move the descriptor through FileTableVerb::Move");
         let upper_fd = upper.as_raw_fd();
+        eprintln!("[{TEST}] Move returned upper fd {upper_fd}");
 
+        eprintln!("[{TEST}] issuing F_GETFD");
         let flags = upper
             .fcntl(F_GETFD, 0)
             .expect("read descriptor flags through F_GETFD");
+        eprintln!("[{TEST}] F_GETFD returned {flags:#x}");
         assert_eq!(flags & O_CLOEXEC, O_CLOEXEC);
 
+        eprintln!("[{TEST}] locking current filetable");
         let table = current_filetable().inner.lock();
+        eprintln!("[{TEST}] reading filetable flags");
         assert_eq!(
             table.get_fd_flags(upper_fd).unwrap() & O_CLOEXEC,
             O_CLOEXEC
@@ -2383,27 +2395,36 @@ mod fdcntl_move_runtime_tests {
             table.iter().find(|(fd, _)| *fd == upper_fd),
             Some((upper_fd, O_CLOEXEC))
         );
+        eprintln!("[{TEST}] all regression assertions passed");
     }
 
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
-        let lower = open_lower_test_fd();
+        const TEST: &str = "live-control";
+        let lower = open_lower_test_fd(TEST);
+        eprintln!("[{TEST}] moving lower fd to upper");
         let upper = lower
             .to_upper()
             .expect("move the descriptor through FileTableVerb::Move");
         let upper_fd = upper.as_raw_fd();
+        eprintln!("[{TEST}] Move returned upper fd {upper_fd}");
 
+        eprintln!("[{TEST}] issuing F_GETFD");
         let flags = upper
             .fcntl(F_GETFD, 0)
             .expect("read descriptor flags through F_GETFD");
+        eprintln!("[{TEST}] F_GETFD returned {flags:#x}");
         assert_eq!(flags & O_CLOEXEC, 0);
 
+        eprintln!("[{TEST}] locking current filetable");
         let table = current_filetable().inner.lock();
+        eprintln!("[{TEST}] reading filetable flags");
         assert_eq!(table.get_fd_flags(upper_fd).unwrap() & O_CLOEXEC, 0);
         assert_eq!(
             table.iter().find(|(fd, _)| *fd == upper_fd),
             Some((upper_fd, 0))
         );
+        eprintln!("[{TEST}] all control assertions passed");
     }
 }
