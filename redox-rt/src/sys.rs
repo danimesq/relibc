@@ -2350,10 +2350,10 @@ mod fdcntl_move_runtime_tests {
     use redox_protocols::protocol::{F_GETFD, F_SETFD, O_CLOEXEC};
 
     fn open_lower_test_fd() -> FdGuard<false> {
-        // The pinned Redoxer base image explicitly enables the null scheme.
-        // Use its stable root endpoint rather than assuming a sys-scheme node exists.
-        FdGuard::open("/scheme/null", syscall::O_RDONLY)
-            .expect("open /scheme/null as a lower/POSIX descriptor")
+        // Redoxer's base configuration installs /etc/hostname as a regular
+        // root-filesystem file. Avoid optional scheme endpoints in this fixture.
+        FdGuard::open("/etc/hostname", syscall::O_RDONLY)
+            .expect("open /etc/hostname as a lower/POSIX descriptor")
     }
 
     #[test]
