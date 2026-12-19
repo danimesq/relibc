@@ -1,0 +1,97 @@
+# CLOEXEC FileTableVerb::Move audit (2026-12-18)
+
+## Status at 2026-12-18 22:59 America/Sao_Paulo
+
+Stage 2 is **not complete**. The host bookkeeping regression is reproducible, but neither live Redox test has yet completed successfully. No production fix has been applied.
+
+Repository: https://github.com/danimesq/relibc  
+Branch: `audit/cloexec-move-regression-20261218`  
+Latest source commit at the time of this note: `24f7d572bd4863ee7734a5898522897f5002e7e4`  
+Compare: https://github.com/danimesq/relibc/compare/main...audit/cloexec-move-regression-20261218
+
+The branch preserves its existing history. No reset, force-push, squash, rebase, or destructive history edit was used.
+
+## Question under investigation
+
+Does `FdGuard::to_upper()` preserve `O_CLOEXEC` when `FileTableVerb::Move` transfers a lower/POSIX descriptor into the upper filetable?
+
+The host bookkeeping tests establish that the current Redox-RT metadata transition loses the bit:
+
+- `fdcntl_move_lower_to_upper_keeps_clear_cloexec_clear`: passes.
+- `fdcntl_move_failure_rolls_back_destination_and_preserves_source_flags`: passes.
+- `fdcntl_move_lower_to_upper_preserves_set_cloexec`: fails with `left: 0`, `right: 16777216`.
+
+The host workflow deliberately recognizes that exact assertion as the expected reproduction. A green host job therefore does not mean that the regression passed.
+
+## Live VM history
+
+All runs below are from the `danimesq/relibc` audit branch and use the pinned Redoxer container:
+
+`redoxos/redoxer@sha256:cc4a8322efcb5272230b1f84f70f72690f675ad5d56cebf235aef7b98c387f68`
+
+- [Run #9](https://github.com/danimesq/relibc/actions/runs/50415583303): host job passed; live job was cancelled after the original 45-minute timeout. The guest booted and started the test binary. The fixture open of `/scheme/sys/uname` failed with `ENOENT`, triggering a panic/abort before `FdGuard::to_upper()`. The guest did not signal QEMU's debug-exit path after the abort, so the Redoxer host process continued waiting for QEMU.
+- [Run #10](https://github.com/danimesq/relibc/actions/runs/50426245039): an intermediate workflow-YAML formatting/placement error. Not valid test evidence.
+- [Run #12](https://github.com/danimesq/relibc/actions/runs/50426299600): bounded 180-second live diagnostic. `/scheme/null` also returned `ENOENT`; control failed before the move.
+- [Run #13](https://github.com/danimesq/relibc/actions/runs/50426851843): `/etc/hostname` returned `ENOENT` in the test process.
+- [Run #14](https://github.com/danimesq/relibc/actions/runs/50426867643): standalone `redoxer exec cat /etc/hostname` preflight passed, but the test process still received `ENOENT` for that path. The two execution paths did not resolve the path identically; the precise mechanism has not been established.
+- [Run #15](https://github.com/danimesq/relibc/actions/runs/50427285858) and [run #16](https://github.com/danimesq/relibc/actions/runs/50427296300): diagnostic instrumentation initially used `eprintln!` in this `no_std` crate and failed compilation. No VM result from these runs.
+- [Run #17](https://github.com/danimesq/relibc/actions/runs/50427516174) and [run #19](https://github.com/danimesq/relibc/actions/runs/50427550602): the test successfully duplicated inherited stdout using `F_DUPFD`. The control then entered `FdGuard::to_upper()`, but `FileTableVerb::Move` returned `EBADF` (`Bad file number`). The test did not reach `F_GETFD` or the post-move filetable assertions. The guest again remained alive after the panic, so the 120-second diagnostic timeout stopped QEMU.
+- [Run #20](https://github.com/danimesq/relibc/actions/runs/50428648159): host job passed. The live job was still provisioning its container when this note was written. It adds a discriminating test-only experiment: temporarily replace the global sync handle with a `filetable-binary` handle opened from the test worker's own `thread_fd`, then restore the original handle on scope exit. The result is pending and must not be inferred.
+
+The `audiod` and later `redoxerd`/shell invalid-opcode abort messages were observed in guest logs. The guest did continue far enough to start the test binary, so there is no evidence that the `audiod` abort caused the fixture failures or the later `Move` rejection. Do not disable services without new evidence.
+
+## Current live-test fixture and instrumentation
+
+Path-based fixtures were removed because paths visible to a standalone `redoxer exec` probe were not reliably visible from the test process.
+
+The live tests now duplicate inherited stdout with `F_DUPFD`, which succeeds in the guest and gives the test a valid lower/POSIX descriptor without opening a path. Progress markers use `syscall::write(2, ...)` because `redox-rt` is `no_std`.
+
+The current diagnostic experiment creates a temporary `filetable-binary` handle from `RtTcb::current().thread_fd()` and installs it in `current_filetable().fd` while the test runs. This tests whether the original process-wide sync handle is bound to a different kernel Context than the libtest worker. It is test-only instrumentation, not a proposed production fix.
+
+## Source-level findings and limits
+
+The `danimesq/kernel` fork's `src/scheme/proc.rs` implements `FileTableVerb::Move` in its `ContextHandle::Filetable` call handler. The handler uses the Context captured by the filetable scheme handle and can return `EBADF` if the source descriptor cannot be removed from that Context. The same call path also has earlier `EBADF` exits for missing/invalid scheme handles.
+
+The `danimesq/relibc` fork's `redox-rt/src/thread.rs` explicitly opens `filetable` from the current thread and writes it into a new thread's `current-filetable` selector. The kernel's `CurrentFiletable` selector records an `AwaitingFiletableChange` handle; closing that selector applies the new `Arc<LockedFdTbl>` to the target Context. This is why a worker-local sync-handle experiment is useful, but it does not yet prove that the pinned guest kernel and the checked-out source have identical behavior.
+
+At present, the logs prove:
+1. the lower descriptor duplication succeeds;
+2. the control reaches `FdGuard::to_upper()`;
+3. the move call returns `EBADF`;
+4. the control does not reach the post-move checks.
+
+They do **not** yet prove which kernel `EBADF` branch was taken, that `O_CLOEXEC` was lost in the live kernel, or that the host-only regression is reproduced at the kernel boundary.
+
+## Infrastructure changes
+
+- QEMU guest-error logging is enabled with `-d guest_errors` and `-D /tmp/cloexec-qemu.log`.
+- The diagnostic limit for each live test was reduced to 120 seconds. Timeout statuses are treated as infrastructure failures, never as the expected CLOEXEC assertion.
+- The final live job timeout remains 45 minutes; the diagnostic command-level timeout is what bounds the current investigation.
+- The host test still validates the exact expected assertion signature separately from compile, setup, and timeout failures.
+- No Redox services have been disabled.
+- No production code path has been changed to fix the CLOEXEC behavior.
+
+## Infrastructure/test commits added after the original checkpoint
+
+- `822fd1586b205fd02b399ea5b4da9a6394ae33f1` — `ci: bound and instrument live CLOEXEC VM diagnostics`
+- `a6651fd051900190738422d348812fb0593cf737` — `test: use the Redoxer null scheme for live fd moves`
+- `418bde347ee6d2ef3bbff0ba82d9b40271488c58` — `ci: fix live Redox diagnostic guards`
+- `717c5c239b39e7cf396a94e10f6b43461de62897` — `test: use a rootfs file for live fd moves`
+- `1dbc0f8d03c4a3608fbda40cb91acbe8044bff94` — `ci: preflight the live Redox rootfs fixture`
+- `41e9c3a946da7cb0c4de88b71ed9c5bb8a7d216b` — `test: trace each live CLOEXEC move stage`
+- `f4b9d0ac376e433a321981132d4811cffa6e25dc` — `ci: shorten instrumented live CLOEXEC runs`
+- `5329834bbc5d4674cbad39f7cd45ffc3a3da761a` — `test: use inherited fd for live CLOEXEC move`
+- `d02c48fae8a3803e8d2efdfda633240b2c4568aa` — `ci: remove obsolete rootfs fixture preflight`
+- `362a20416e2f2efe19558c0be54c41dd5a2b2b7c` — `test: clean live CLOEXEC trace helpers`
+- `24f7d572bd4863ee7734a5898522897f5002e7e4` — `test: probe worker-local filetable sync handle`
+
+These are infrastructure/diagnostic/test commits only. No commit in this sequence implements the functional fix.
+
+## Next steps
+
+1. Read run #20's complete live log after the job finishes. Look for the worker-local handle marker and whether `Move` returns.
+2. If the worker-local handle allows Move to succeed, inspect the captured-context relationship and make the live test use the correct test-thread filetable context without changing production behavior. Then rerun control first and regression second.
+3. If it still returns `EBADF`, distinguish failure to resolve the scheme handle from failure to find the source fd in the selected Context. Verify the kernel version actually included in the pinned Redoxer image before drawing conclusions from the current `danimesq/kernel` source.
+4. Only after the live control passes, run the CLOEXEC-set test. A live regression is confirmed only if it reaches the post-move checks and fails with exactly `left: 0`, `right: 16777216`.
+5. If the live regression passes, investigate the divergence and revise the hypothesis. If it fails before the move or times out, classify it as infrastructure/test-harness failure.
+6. Update this note with the run result and next evidence. Do not merge this branch into `main` until the live behavior is understood and the audit has a defensible conclusion.
