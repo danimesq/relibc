@@ -2346,7 +2346,7 @@ mod fdcntl_move_tests {
 // handle, and the kernel's FileTableVerb::Move implementation.
 #[cfg(all(test, target_os = "redox"))]
 mod fdcntl_move_runtime_tests {
-    use crate::{current_filetable, proc::FdGuard};
+    use crate::{current_filetable, proc::{FdGuard, FdGuardUpper}, RtTcb};
     use redox_protocols::protocol::{F_DUPFD, F_GETFD, F_SETFD, O_CLOEXEC};
 
     // The test process is launched by redoxerd in a namespace where the
@@ -2366,10 +2366,49 @@ mod fdcntl_move_runtime_tests {
         let _ = syscall::write(2, message);
     }
 
+    // The stored filetable sync handle may be bound to the initial thread's Context.
+    // Rebind it to this test worker's current Context to isolate that possibility.
+    struct ThreadFiletableSyncFdOverride {
+        previous: Option<FdGuardUpper>,
+    }
+
+    impl ThreadFiletableSyncFdOverride {
+        fn install() -> Self {
+            let previous = current_filetable()
+                .take()
+                .expect("current filetable sync fd must be initialized");
+
+            let worker_sync_fd = match RtTcb::current()
+                .thread_fd()
+                .dup_into_upper(b"filetable-binary")
+            {
+                Ok(fd) => fd,
+                Err(error) => {
+                    current_filetable().set_fd(previous);
+                    panic!("open worker-local filetable sync fd: {error:?}");
+                }
+            };
+
+            current_filetable().set_fd(worker_sync_fd);
+            trace(b"[live-test] installed worker-local filetable sync fd\n");
+            Self { previous: Some(previous) }
+        }
+    }
+
+    impl Drop for ThreadFiletableSyncFdOverride {
+        fn drop(&mut self) {
+            if let Some(previous) = self.previous.take() {
+                current_filetable().set_fd(previous);
+                trace(b"[live-test] restored original filetable sync fd\n");
+            }
+        }
+    }
+
     #[test]
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_preserves_set_cloexec_on_live_redox_kernel() {
         let lower = duplicate_lower_test_fd();
+        let _sync_fd_override = ThreadFiletableSyncFdOverride::install();
         trace(b"[live-regression] setting O_CLOEXEC on lower fd\n");
         lower
             .fcntl(F_SETFD, O_CLOEXEC)
@@ -2408,6 +2447,7 @@ mod fdcntl_move_runtime_tests {
     #[cfg_attr(target_env = "gnu", ignore = "requires a live Redox kernel")]
     fn to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel() {
         let lower = duplicate_lower_test_fd();
+        let _sync_fd_override = ThreadFiletableSyncFdOverride::install();
         trace(b"[live-test] moving lower fd to upper\n");
         let upper = lower
             .to_upper()
