@@ -1,0 +1,111 @@
+name: CLOEXEC FileTableVerb::Move regression
+
+on:
+  push:
+    branches:
+      - "audit/cloexec-move-regression-20261218"
+    paths:
+      - "redox-rt/src/sys.rs"
+      - ".github/workflows/cloexec-move-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Verify filetable metadata bookkeeping
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install the repository Rust toolchain
+        run: rustup toolchain install nightly-2026-05-24 --profile minimal
+
+      - name: Run host filetable metadata tests
+        run: RUSTFLAGS='-Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"' cargo +nightly-2026-05-24 test -p redox-rt --lib fdcntl_move_tests -- --nocapture
+
+  live-redox:
+    name: Verify FdGuard::to_upper in a Redox VM
+    runs-on: ubuntu-24.04
+    # Pin the prebuilt image so the Redox toolchain and QEMU image are reproducible.
+    # This is the official Redox CI image recommended by the Redox Book.
+    container:
+      image: redoxos/redoxer@sha256:cc4a8322efcb5272230b1f84f70f72690f675ad5d56cebf235aef7b98c387f68
+    timeout-minutes: 45
+    env:
+      # Print the exact QEMU invocation and retain guest-error diagnostics for bounded live runs.
+      REDOXER_QEMU_BINARY: qemu-system-x86_64
+      REDOXER_QEMU_ARGS: "-smp 1 -d guest_errors -D /tmp/cloexec-qemu.log"
+    steps:
+      - name: Link the preinstalled Redoxer state into the runner home
+        run: ln -sfn /root/.redoxer "$HOME/.redoxer"
+
+      - name: Install Git for recursive submodule checkout
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Verify the initially-clear control case in Redox
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_keeps_initially_clear_cloexec_clear_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-control.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The live control exceeded the 120-second diagnostic limit."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
+
+          if [[ "$test_status" -ne 0 ]]; then
+            echo "::error::The live control failed before exercising the CLOEXEC regression."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit "$test_status"
+          fi
+
+      - name: Require the live CLOEXEC-set transfer to preserve flags
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM --kill-after=10s 120s redoxer test -p redox-rt --lib to_upper_preserves_set_cloexec_on_live_redox_kernel -- --nocapture 2>&1 | tee live-redox-cloexec-regression.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$test_status" -eq 124 || "$test_status" -eq 137 ]]; then
+            echo "::error::The live CLOEXEC regression test exceeded 120 seconds; this is infrastructure failure."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit 124
+          fi
+
+          if [[ "$test_status" -ne 0 ]]; then
+            echo "::error::The live CLOEXEC test did not exit cleanly; this is infrastructure/test-harness failure."
+            if [[ -f /tmp/cloexec-qemu.log ]]; then tail -n 200 /tmp/cloexec-qemu.log; fi
+            exit "$test_status"
+          fi
+
+          if ! grep -q "to_upper_preserves_set_cloexec_on_live_redox_kernel" live-redox-cloexec-regression.log ||
+             ! grep -q "test result: ok" live-redox-cloexec-regression.log; then
+            echo "::error::The live CLOEXEC test did not complete normally."
+            exit 1
+          fi
+
+          if ! grep -q "CLOEXEC_MOVE_PRESERVED left: 16777216 right: 16777216 table: 16777216 iter: 16777216" live-redox-cloexec-regression.log; then
+            if grep -q "CLOEXEC_MOVE_REPRODUCED" live-redox-cloexec-regression.log; then
+              echo "::error::The live kernel still loses O_CLOEXEC during Move."
+            else
+              echo "::error::The live test completed without the exact CLOEXEC-preserved signature."
+            fi
+            exit 1
+          fi
+
+          echo "Verified on a live Redox kernel: FileTableVerb::Move preserves O_CLOEXEC."
