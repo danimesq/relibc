@@ -1,0 +1,71 @@
+name: AArch32 CRT0 cross-build
+
+on:
+  push:
+    branches:
+      - main
+      - armv7/crt0-aarch32-entry-20261220
+    paths:
+      - "src/crt0/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-crt0.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/crt0/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-crt0.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  crt0-armv7:
+    name: Build the AArch32 CRT0 archive
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out Relibc
+        uses: actions/checkout@v4
+
+      - name: Install the pinned compiler components
+        run: rustup component add rust-src --toolchain nightly-2026-05-24
+
+      - name: Install ARM ELF inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes binutils-arm-none-eabi
+
+      - name: Build CRT0 for the existing bare-metal AArch32 target
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --manifest-path src/crt0/Cargo.toml \
+            --target armv7a-none-eabi \
+            --release \
+            -Z build-std=core
+
+      - name: Verify the archive exports the entry and C-runtime bridge
+        run: |
+          set -euo pipefail
+          archive=target/armv7a-none-eabi/release/libcrt0.a
+          test -s "$archive"
+          arm-none-eabi-nm -g --defined-only "$archive" | grep -Eq '[[:space:]]_start$'
+          arm-none-eabi-nm -g --defined-only "$archive" | grep -Eq '[[:space:]]relibc_crt0$'
+          arm-none-eabi-objdump -d "$archive" > target/crt0-armv7-disassembly.txt
+          grep -q '<_start>' target/crt0-armv7-disassembly.txt
+          grep -q '<relibc_crt0>' target/crt0-armv7-disassembly.txt
+
+      - name: Preserve the archive and disassembly
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relibc-armv7-crt0
+          path: |
+            target/armv7a-none-eabi/release/libcrt0.a
+            target/crt0-armv7-disassembly.txt
+          if-no-files-found: warn
