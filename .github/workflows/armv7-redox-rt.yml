@@ -126,6 +126,8 @@ jobs:
           cargo +nightly-2026-05-24 build \
             --locked \
             --release \
+            --package relibc \
+            --lib \
             --manifest-path Cargo.toml \
             --target target/armv7-redox.json \
             --no-default-features \
