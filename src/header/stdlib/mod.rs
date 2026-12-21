@@ -1194,9 +1194,9 @@ pub unsafe extern "C" fn random() -> c_long {
 
     /* Both branches of this function result in a "u31", which will
      * always fit in a c_long. */
-    #[cfg(not(target_arch = "x86"))]
+    #[cfg(not(any(target_arch = "x86", target_arch = "arm")))]
     return c_long::from(k);
-    #[cfg(target_arch = "x86")] // c_long on x86 is i32 so not infallible cast
+    #[cfg(any(target_arch = "x86", target_arch = "arm"))] // c_long is 32-bit on these targets.
     c_long::try_from(k).unwrap()
 }
 
