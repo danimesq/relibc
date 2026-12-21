@@ -20,7 +20,7 @@ rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."
 jq '
     .os = "redox"
-    | .env = "relibc"
+    | .env = ""
     | .["target-family"] = ["unix"]
     | .["dynamic-linking"] = true
     | .["relocation-model"] = "pic"
