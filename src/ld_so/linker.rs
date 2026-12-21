@@ -336,7 +336,8 @@ fn arm_static_tls_dtv_entry(tp: *mut u8, tp_relative_offset: usize) -> *mut u8 {
 
 #[cfg(test)]
 mod armv7_tls_layout_tests {
-    use super::{arm_static_tls_dtv_entry, dso::arm_tls_offset_from_tp};
+    use super::arm_static_tls_dtv_entry;
+    use super::super::dso::arm_tls_offset_from_tp;
 
     #[test]
     fn variant_one_dtv_entries_point_to_module_starts_without_double_page() {
