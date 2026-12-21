@@ -20,6 +20,7 @@ sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
 worker: get_tls_var_dyn == 7
+worker: tls_var_dyn init count == 1 -> 2
 main: global_var == 42
 main: tls_var == 21
 main: tls_var after worker == 22
@@ -47,6 +48,7 @@ sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
 worker: get_tls_var_dyn == 7
+worker: tls_var_dyn init count == 1 -> 2
 main: global_var == 42
 main: tls_var == 21
 main: tls_var after worker == 22
