@@ -41,13 +41,10 @@ jobs:
           submodules: recursive
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install nightly-2026-05-24 --profile minimal
-      - name: Test AArch32 Variant I static TLS offsets
+      - name: Run AArch32 Variant I static TLS layout regression
         run: |
-          cargo +nightly-2026-05-24 test \
-            --locked \
-            --no-default-features \
-            --manifest-path Cargo.toml \
-            --lib armv7_tls_layout_tests -- --nocapture
+          rustc +nightly-2026-05-24 --edition 2024 --test src/ld_so/tls_layout.rs -o /tmp/armv7-tls-layout-tests
+          /tmp/armv7-tls-layout-tests
 
   redox-rt-armv7:
     name: Check redox-rt for AArch32
@@ -99,6 +96,7 @@ jobs:
             src/start.rs \
             src/ld_so/dso.rs \
             src/ld_so/linker.rs \
-            src/ld_so/mod.rs
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs
           rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
             vendor/libc/src/unix/redox/mod.rs
