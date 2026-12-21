@@ -239,6 +239,16 @@ impl From<&Rel> for Relocation {
 }
 
 // This is matched up to REL_* constants used by musl for ease of comparison
+/// Return the start of an AArch32 Variant I TLS module relative to TP.
+///
+/// TP points to the beginning of the TCB allocation, so every static TLS
+/// module offset includes the TCB page before its offset within the TLS area.
+#[cfg(any(target_arch = "arm", test))]
+#[inline]
+pub(super) fn arm_tls_offset_from_tp(tcb_page_size: usize, module_offset: usize) -> usize {
+    tcb_page_size + module_offset
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RelocationKind {
     COPY,
@@ -475,7 +485,7 @@ impl DSO {
             id,
             tls_offset: if cfg!(target_arch = "arm") {
                 // TP is the start of the TCB; TLS follows the TCB page.
-                Sys::getpagesize() + tls_offset
+                arm_tls_offset_from_tp(Sys::getpagesize(), tls_offset)
             } else {
                 tcb_master.offset
             },
@@ -533,7 +543,7 @@ impl DSO {
             Some(ref master) => {
                 if cfg!(target_arch = "arm") {
                     // AArch32 Variant I addresses TLS above the TCB.
-                    Sys::getpagesize() + tls_offset
+                    arm_tls_offset_from_tp(Sys::getpagesize(), tls_offset)
                 } else {
                     master.offset
                 }
