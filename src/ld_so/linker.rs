@@ -39,11 +39,12 @@ use crate::{ld_so::dso::resolve_sym, platform::types::c_uint};
 
 #[cfg(target_pointer_width = "64")]
 use super::dso::Rela;
+#[cfg(target_arch = "arm")]
+use super::tls_layout::arm_static_tls_dtv_entry;
 use super::{
     debug::{_dl_debug_state, _r_debug, RTLDState},
     dso::{DSO, ProgramHeader},
     tcb::{Master, Tcb},
-    tls_layout::arm_static_tls_dtv_entry,
 };
 
 #[derive(Debug, Copy, Clone)]
