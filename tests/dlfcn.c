@@ -11,6 +11,10 @@
 
 int add(int a, int b) { return a + b; }
 
+// Exported initial-exec TLS symbols exercise the executable's startup DTV.
+_Thread_local int main_tls_bss = 0;
+_Thread_local int main_tls_data = 31;
+
 void test_dlopen_null(int rtld) {
     void *handle = dlopen(NULL, rtld);
     if (!handle) {
@@ -84,69 +88,99 @@ void test_dlsym_global_var(char *lib, int rtld) {
 
 struct tls_thread_state {
     void *handle;
+    const char *symbol;
     int initial_value;
     int updated_value;
+    int worker_value;
     int *address;
 };
 
 int read_and_update_tls_in_thread(void *argument) {
     struct tls_thread_state *state = argument;
-    int *tls_var = dlsym(state->handle, "tls_var");
+    int *tls_var = dlsym(state->handle, state->symbol);
     if (!tls_var) {
         return 1;
     }
 
     state->address = tls_var;
     state->initial_value = *tls_var;
-    *tls_var = 99;
+    *tls_var = state->worker_value;
     state->updated_value = *tls_var;
     return 0;
 }
 
-void test_dlsym_tls_var(char *lib, int rtld) {
-    void *handle = dlopen(lib, rtld);
-    if (!handle) {
-        printf("dlopen(%s) failed: %s\n", lib, dlerror());
-        exit(1);
-    }
-
-    int *tls_var = dlsym(handle, "tls_var");
+void verify_tls_isolation(
+    void *handle,
+    const char *symbol,
+    int initial_value,
+    int main_value,
+    int worker_value
+) {
+    int *tls_var = dlsym(handle, symbol);
     if (!tls_var) {
-        printf("dlsym(handle, tls_var) failed\n");
+        printf("dlsym(handle, %s) failed: %s\\n", symbol, dlerror());
         exit(2);
     }
 
-    printf("main: tls_var == %d\n", *tls_var);
-    *tls_var = 22;
+    printf("main: %s == %d\\n", symbol, *tls_var);
+    *tls_var = main_value;
 
     struct tls_thread_state state = {
         .handle = handle,
+        .symbol = symbol,
         .initial_value = -1,
         .updated_value = -1,
+        .worker_value = worker_value,
         .address = NULL,
     };
     thrd_t thread;
     if (thrd_create(&thread, read_and_update_tls_in_thread, &state) != thrd_success) {
-        printf("thrd_create for dynamic TLS probe failed\n");
+        printf("thrd_create for TLS probe %s failed\\n", symbol);
         exit(3);
     }
 
     int thread_result = -1;
     if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0) {
-        printf("dynamic TLS worker failed\n");
+        printf("TLS worker for %s failed\\n", symbol);
         exit(4);
     }
 
-    if (state.address == tls_var || state.initial_value != 21 ||
-        state.updated_value != 99 || *tls_var != 22) {
-        printf("dynamic TLS isolation failed: main=%d worker=%d->%d\n",
-               *tls_var, state.initial_value, state.updated_value);
+    if (state.address == tls_var || state.initial_value != initial_value ||
+        state.updated_value != worker_value || *tls_var != main_value) {
+        printf("TLS isolation failed for %s: main=%d worker=%d->%d\\n",
+               symbol, *tls_var, state.initial_value, state.updated_value);
         exit(5);
     }
 
-    printf("main: tls_var after worker == %d\n", *tls_var);
-    printf("worker: tls_var == %d -> %d\n",
-           state.initial_value, state.updated_value);
+    printf("main: %s after worker == %d\\n", symbol, *tls_var);
+    printf("worker: %s == %d -> %d\\n",
+           symbol, state.initial_value, state.updated_value);
+}
+
+void test_dlsym_initial_tls(int rtld) {
+    void *handle = dlopen(NULL, rtld);
+    if (!handle) {
+        printf("dlopen(NULL) for initial TLS failed: %s\\n", dlerror());
+        exit(1);
+    }
+
+    // Both symbols belong to the main executable's initial PT_TLS module.
+    // The first is zero-filled (.tbss); the second has an initialized image.
+    verify_tls_isolation(handle, "main_tls_bss", 0, 4, 100);
+    verify_tls_isolation(handle, "main_tls_data", 31, 32, 101);
+    dlclose(handle);
+}
+
+void test_dlsym_tls_var(char *lib, int rtld) {
+    void *handle = dlopen(lib, rtld);
+    if (!handle) {
+        printf("dlopen(%s) failed: %s\\n", lib, dlerror());
+        exit(1);
+    }
+
+    // This module is added after startup and must be allocated lazily for
+    // each thread the first time __tls_get_addr resolves it.
+    verify_tls_isolation(handle, "tls_var", 21, 22, 99);
     dlclose(handle);
 }
 
@@ -196,6 +230,7 @@ void test_dlunload(char *lib, int rtld) {
 
 void test(int rtld) {
     test_dlopen_null(rtld);
+    test_dlsym_initial_tls(rtld);
     test_dlopen_libc(rtld);
     printf("--sharedlib.so--\n");
     test_dlsym_function(SHARED_LIB, rtld);
