@@ -9,9 +9,11 @@ thread_local int tls_var = 21;
 
 #ifdef __cplusplus
 volatile int tls_init_seed = 7;
+volatile int tls_init_calls = 0;
 
 int init_tls_val() {
-    // The volatile read prevents the optimizer from folding this into .tdata.
+    // Keep this as a per-thread runtime initializer, not a .tdata constant.
+    ++tls_init_calls;
     return tls_init_seed;
 }
 thread_local int tls_var_dyn = init_tls_val();
@@ -33,6 +35,11 @@ void print()
 int get_tls_var_dyn()
 {
     return tls_var_dyn;
+}
+
+int get_tls_init_count()
+{
+    return tls_init_calls;
 }
 #endif
 #ifdef __cplusplus
