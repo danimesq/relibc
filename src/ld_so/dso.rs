@@ -471,7 +471,12 @@ impl DSO {
             name: String::from("libc.so.6"),
             path_c: CString::from_str(path).unwrap(),
             id,
-            tls_offset: tcb_master.offset,
+            tls_offset: if cfg!(target_arch = "arm") {
+                // TP is the start of the TCB; TLS follows the TCB page.
+                Sys::getpagesize() + tls_offset
+            } else {
+                tcb_master.offset
+            },
             tls_module_id,
             link,
             mmap_symbols,
@@ -523,7 +528,14 @@ impl DSO {
         }
         .to_string();
         let tls_offset = match tcb_master {
-            Some(ref master) => master.offset,
+            Some(ref master) => {
+                if cfg!(target_arch = "arm") {
+                    // AArch32 Variant I addresses TLS above the TCB.
+                    Sys::getpagesize() + tls_offset
+                } else {
+                    master.offset
+                }
+            }
             _ => 0,
         };
         let entry_point = if is_pie_enabled(&elf) {
@@ -1318,8 +1330,12 @@ impl DSO {
             (0, self.tls_module_id, self.tls_offset)
         };
 
-        let resolver = unsafe { &mut *ptr };
-        let descriptor = unsafe { &mut *ptr.add(1) };
+        // AArch32 stores the argument before the resolver in TLSDESC.
+        let (resolver, descriptor) = if cfg!(target_arch = "arm") {
+            (unsafe { &mut *ptr.add(1) }, unsafe { &mut *ptr })
+        } else {
+            (unsafe { &mut *ptr }, unsafe { &mut *ptr.add(1) })
+        };
 
         if self.dlopened {
             #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
