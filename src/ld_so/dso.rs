@@ -243,7 +243,6 @@ impl From<&Rel> for Relocation {
 ///
 /// TP points to the beginning of the TCB allocation, so every static TLS
 /// module offset includes the TCB page before its offset within the TLS area.
-#[cfg(any(target_arch = "arm", test))]
 #[inline]
 pub(super) fn arm_tls_offset_from_tp(tcb_page_size: usize, module_offset: usize) -> usize {
     tcb_page_size + module_offset
