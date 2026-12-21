@@ -175,8 +175,28 @@ pub fn current_sp() -> usize {
     sp
 }
 
-/// Signal trampoline setup is intentionally unavailable in this backend slice.
-pub unsafe fn manually_enter_trampoline() {}
+/// Enter the signal trampoline after the caller has restored the signal mask.
+///
+/// Save the return PC in Sigcontrol before branching into the same entry path
+/// used by an asynchronously delivered signal.
+pub unsafe fn manually_enter_trampoline() {
+    let control = unsafe { &Tcb::current().unwrap().os_specific.control };
+    control.saved_archdep_reg.set(0);
+    let saved_ip = &raw const control.saved_ip as usize;
+
+    unsafe {
+        core::arch::asm!(
+            "bl 2f",
+            "b 3f",
+            "2:",
+            "str lr, [r0]",
+            "b __relibc_internal_sigentry",
+            "3:",
+            in("r0") saved_ip,
+            lateout("lr") _,
+        );
+    }
+}
 
 /// Return the active POSIX alternate-stack state.
 pub unsafe fn arch_pre(stack: &mut SigStack, os: &mut SigArea) -> PosixStackt {
@@ -202,7 +222,8 @@ pub fn arch_ret_to_sig(stack: &mut SigStack, control: &syscall::Sigcontrol) {
         __relibc_internal_sigentry as *const () as usize,
     );
     control.saved_ip.set(old_pc);
-    control.saved_archdep_reg.set(stack.regs.cpsr);
+    // The kernel's AArch32 sig_archdep_reg contract preserves r0, not CPSR.
+    control.saved_archdep_reg.set(stack.regs.r0);
 }
 
 pub(crate) static PROC_FD: SyncUnsafeCell<usize> = SyncUnsafeCell::new(usize::MAX);
