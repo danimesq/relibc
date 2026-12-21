@@ -23,6 +23,7 @@ jq '
     | .env = "relibc"
     | .["target-family"] = ["unix"]
     | .["dynamic-linking"] = true
+    | .["relocation-model"] = "pic"
     | .["has-rpath"] = true
     | .["position-independent-executables"] = true
     | .["relro-level"] = "full"
