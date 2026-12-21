@@ -42,7 +42,8 @@ pub struct SigStack {
     #[cfg(any(
         target_arch = "x86_64",
         target_arch = "aarch64",
-        target_arch = "riscv64"
+        target_arch = "riscv64",
+        target_arch = "arm"
     ))]
     _pad: [usize; 1], // pad from 7*8 to 64
 
@@ -844,7 +845,7 @@ pub fn setup_sighandler(tcb: &RtTcb, first_thread: bool) {
         // equivalent to not using any altstack at all (the default).
         arch.altstack_top = usize::MAX;
         arch.altstack_bottom = 0;
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             arch.pctl = core::ptr::addr_of!(PROC_CONTROL_STRUCT) as usize;
         }

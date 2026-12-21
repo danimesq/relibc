@@ -1,0 +1,41 @@
+# AArch32 Redox runtime integration
+
+## Current integration slice
+
+This branch builds on the independently-tested AArch32 CRT0 entry and adds
+an ARMv7 architecture selection to `redox-rt`, plus the AArch32 thread-pointer
+activation/deactivation path used by the production Relibc startup and exec
+paths.
+
+The runtime obtains its process capabilities from the existing Redox auxv:
+
+- `AT_REDOX_THR_FD` for the current thread capability;
+- `AT_REDOX_PROC_FD` for the process capability;
+- `AT_REDOX_FILETABLE_FD` for the current file table;
+- namespace and CWD capabilities where present.
+
+The existing `redox-rt::proc::fexec_impl` already emits the AArch32-sized
+initial stack in the conventional order: `argc`, `argv` plus NULL, `envp`
+plus NULL, then auxv key/value words terminated by `(AT_NULL, 0)`. It also
+includes the Redox capability entries above. This branch preserves that
+existing exec protocol rather than changing the kernel/userspace handoff ABI
+without a paired migration.
+
+## Deliberate boundaries
+
+- The initial kernel bootstrap remains a separate no-stack entry path. It
+  must receive its own mapped, aligned initial stack in a paired kernel change;
+  this work does not silently change the already-working bootstrap contract.
+- The AArch32 signal save/restore trampoline is not implemented here and is
+  intentionally not registered during ARM startup.
+- The custom Redox userspace target/sysroot, dynamic-linker relocations, full
+  TLS ABI validation, and complete signal/thread conformance remain separate
+  acceptance gates. A successful CRT0 or runtime cross-build is not a claim
+  that the full libc is ready.
+
+## Validation
+
+The paired workflow cross-checks `redox-rt` and `generic-rt` for the existing
+AArch32 `armv7a-none-eabi` compiler target. This validates architecture
+selection and compilation; QEMU execution of the production
+`relibc_start_v1` path remains the next acceptance gate.

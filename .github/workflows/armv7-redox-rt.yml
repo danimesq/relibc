@@ -1,0 +1,46 @@
+name: AArch32 Redox runtime cross-check
+
+on:
+  push:
+    branches:
+      - armv7/redox-rt-process-startup-20261221
+    paths:
+      - "redox-rt/**"
+      - "generic-rt/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-redox-rt.yml"
+  pull_request:
+    paths:
+      - "redox-rt/**"
+      - "generic-rt/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-redox-rt.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  redox-rt-armv7:
+    name: Check redox-rt for AArch32
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install pinned Rust components
+        run: rustup component add rust-src --toolchain nightly-2026-05-24
+      - name: Cross-check the runtime architecture backend
+        run: |
+          cargo +nightly-2026-05-24 check \\
+            --locked \\
+            --manifest-path redox-rt/Cargo.toml \\
+            --target armv7a-none-eabi \\
+            --features proc \\
+            -Z build-std=core,alloc
+      - name: Check formatting
+        run: cargo +nightly-2026-05-24 fmt --all -- --check

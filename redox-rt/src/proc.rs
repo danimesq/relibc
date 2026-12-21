@@ -1022,8 +1022,10 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
             let scratchpad_ptr: *const ForkScratchpad = &raw const scratchpad;
             scratchpad_ptr as usize
         };
-        #[cfg(target_arch = "x86")]
+        #[cfg(any(target_arch = "x86", target_arch = "arm"))]
         unsafe {
+            // AArch32 has no extra argument in the ProcScheme address-space
+            // handoff. Keep the child scratchpad in the reserved stack area.
             let scratchpad_ptr = initial_rsp.cast::<ForkScratchpad>();
             scratchpad_ptr.write(scratchpad);
         }
@@ -1105,7 +1107,7 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
                 initial_rsp as usize,
                 arg1,
             );
-            #[cfg(target_arch = "x86")]
+            #[cfg(any(target_arch = "x86", target_arch = "arm"))]
             let buf = create_set_addr_space_buf(
                 new_addr_space_fd.as_raw_fd(),
                 __relibc_internal_fork_ret as *const () as usize,
