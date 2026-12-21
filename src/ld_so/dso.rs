@@ -14,9 +14,11 @@ use object::{
 use super::tcb::Tcb;
 use super::{
     debug::_r_debug,
-    linker::{__plt_resolve_trampoline, GLOBAL_SCOPE, Resolve, Scope, Symbol},
+    linker::{GLOBAL_SCOPE, Resolve, Scope, Symbol},
     tcb::Master,
 };
+#[cfg(not(target_arch = "arm"))]
+use super::linker::__plt_resolve_trampoline;
 use crate::{
     c_str::CStr,
     header::{dl_tls::__tls_get_addr, sys_mman},
@@ -1501,6 +1503,14 @@ impl DSO {
     }
 
     pub fn lazy_relocate(&self, global_scope: &Scope, resolve: Resolve) -> object::Result<()> {
+        // AArch32 currently has no lazy PLT trampoline. Resolve eagerly even
+        // when the caller requests RTLD_LAZY, which is a permitted stronger guarantee.
+        let resolve = if cfg!(target_arch = "arm") {
+            Resolve::Now
+        } else {
+            resolve
+        };
+
         if resolve == Resolve::Now && self.is_resolved_now.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -1518,6 +1528,7 @@ impl DSO {
 
         unsafe {
             got.add(1).write(core::ptr::addr_of!(*self) as usize);
+            #[cfg(not(target_arch = "arm"))]
             got.add(2)
                 .write(__plt_resolve_trampoline as *const () as usize);
         }
