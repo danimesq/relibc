@@ -330,7 +330,9 @@ pub fn get_auxv(auxvs: &[[usize; 2]], key: usize) -> Option<usize> {
 #[cfg(target_os = "redox")]
 // SAFETY: Must only be called when only one thread exists.
 pub unsafe fn init(auxvs: Box<[[usize; 2]]>) {
+    #[cfg(feature = "redox_rt_proc")]
     use self::auxv_defs::*;
+    #[cfg(feature = "redox_rt_proc")]
     use redox_rt::proc::FdGuard;
 
     #[cfg(feature = "redox_rt_proc")]
