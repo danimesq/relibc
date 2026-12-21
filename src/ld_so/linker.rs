@@ -41,9 +41,9 @@ use crate::{ld_so::dso::resolve_sym, platform::types::c_uint};
 use super::dso::Rela;
 use super::{
     debug::{_dl_debug_state, _r_debug, RTLDState},
-    tls_layout::arm_static_tls_dtv_entry,
     dso::{DSO, ProgramHeader},
     tcb::{Master, Tcb},
+    tls_layout::arm_static_tls_dtv_entry,
 };
 
 #[derive(Debug, Copy, Clone)]
@@ -322,7 +322,6 @@ pub struct Me {
     pub link: Option<LinkMapGuard>,
     pub mmap_symbols: Option<MemoryMapHandle>,
 }
-
 
 pub struct Linker {
     config: Config,
@@ -694,11 +693,14 @@ impl Linker {
                         // DSO::tls_offset already includes the TCB page, so add
                         // it to TP directly rather than adding it to tls_start.
                         let tp = tcb.generic.tcb_ptr.cast::<u8>();
-                        tcb.dtv_mut()[dtv_idx] =
-                            arm_static_tls_dtv_entry(tp, obj.tls_offset);
+                        tcb.dtv_mut()[dtv_idx] = arm_static_tls_dtv_entry(tp, obj.tls_offset);
                     }
 
-                    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "arm")))]
+                    #[cfg(not(any(
+                        target_arch = "x86",
+                        target_arch = "x86_64",
+                        target_arch = "arm"
+                    )))]
                     {
                         // These architectures place the static TLS block relative
                         // to tls_start rather than the AArch32 TCB-base TP.
