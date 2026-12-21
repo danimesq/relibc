@@ -154,3 +154,6 @@ panic = "abort"
 [patch.crates-io]
 # Pin to the paired fork commit: it carries the AArch32 syscall ABI.
 redox_syscall = { git = "https://github.com/danimesq/kernel", rev = "19f03ccea95c30dfbe50d5c01e5e0ec96243796d" }
+# The upstream 0.2.191 Redox module lacks an AArch32 mcontext_t definition.
+# Use Redox's maintained compatibility mirror for the ARM32 compile-only target.
+libc = { git = "https://github.com/redox-os/liblibc", rev = "a2956cf6b52092bd7c8e2d8935b39058c84cbc89" }

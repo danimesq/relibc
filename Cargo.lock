@@ -267,9 +267,8 @@ version = "0.1.0"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+version = "0.2.151"
+source = "git+https://github.com/redox-os/liblibc?rev=a2956cf6b52092bd7c8e2d8935b39058c84cbc89#a2956cf6b52092bd7c8e2d8935b39058c84cbc89"
 
 [[package]]
 name = "libm"
