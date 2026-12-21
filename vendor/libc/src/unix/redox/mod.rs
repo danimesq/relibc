@@ -1840,4 +1840,4 @@ extern "C" {
 const _: [(); 68] = [(); core::mem::size_of::<mcontext_t>()];
 
 #[cfg(target_arch = "arm")]
-const _: [(); 48] = [(); core::mem::offset_of!(ucontext, uc_mcontext)];
+const _: [(); 52] = [(); core::mem::offset_of!(ucontext, uc_mcontext)];
