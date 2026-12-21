@@ -117,6 +117,21 @@ jobs:
             --no-default-features \
             -Z build-std=core,alloc \
             -Z json-target-spec
+      - name: Build the production Relibc static library for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -mfloat-abi=soft
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --release \
+            --manifest-path Cargo.toml \
+            --target target/armv7-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+          test -s target/armv7-redox/release/librelibc.a
       - name: Check formatting of the AArch32 integration files
         run: |
           rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
