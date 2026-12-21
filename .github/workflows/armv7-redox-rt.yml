@@ -9,6 +9,7 @@ on:
       - "generic-rt/**"
       - "src/start.rs"
       - "src/ld_so/**"
+      - "tests/**"
       - "scripts/armv7-redox-target-spec.sh"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -20,6 +21,7 @@ on:
       - "generic-rt/**"
       - "src/start.rs"
       - "src/ld_so/**"
+      - "tests/**"
       - "scripts/armv7-redox-target-spec.sh"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -31,6 +33,35 @@ permissions:
   contents: read
 
 jobs:
+  tls-fixture-control:
+    name: Verify TLS fixtures on the host runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the static TLS fixture
+        run: |
+          set -euo pipefail
+          build_dir="$(mktemp -d)"
+          trap 'rm -rf "$build_dir"' EXIT
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -pthread \
+            tests/tls.c -o "$build_dir/tls"
+          "$build_dir/tls" > "$build_dir/tls.stdout"
+          diff -u tests/expected/bins_dynamic/tls.stdout "$build_dir/tls.stdout"
+      - name: Build and run the dynamic TLS fixture
+        run: |
+          set -euo pipefail
+          build_dir="$(mktemp -d)"
+          trap 'rm -rf "$build_dir"' EXIT
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -fPIC -shared -pthread \
+            tests/sharedlib.c -o "$build_dir/sharedlib.so"
+          c++ -D_GNU_SOURCE -std=c++17 -Wall -Wextra -Werror -fPIC -shared -pthread \
+            tests/sharedlib.cpp -o "$build_dir/sharedlib_cpp.so"
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -rdynamic -pthread \
+            tests/dlfcn.c -ldl -o "$build_dir/dlfcn"
+          LD_LIBRARY_PATH="$build_dir" "$build_dir/dlfcn" > "$build_dir/dlfcn.stdout"
+          diff -u tests/expected/dlfcn.stdout "$build_dir/dlfcn.stdout"
+
   armv7-tls-layout:
     name: Run AArch32 TLS layout regression tests
     runs-on: ubuntu-24.04
