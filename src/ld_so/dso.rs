@@ -1181,7 +1181,7 @@ impl DSO {
         let strtab_offset = strtab_offset.expect("DT_STRTAB must be present");
         let strtab_size = strtab_size.expect("DT_STRSZ must be present");
 
-        #[cfg(target_arch = "x86")]
+        #[cfg(any(target_arch = "x86", target_arch = "arm"))]
         let dynstrtab = StringTable::new(
             unsafe {
                 slice::from_raw_parts(
@@ -1192,7 +1192,7 @@ impl DSO {
             0,
             u64::from(strtab_size),
         );
-        #[cfg(not(target_arch = "x86"))]
+        #[cfg(not(any(target_arch = "x86", target_arch = "arm")))]
         let dynstrtab = StringTable::new(
             unsafe {
                 slice::from_raw_parts(
@@ -1687,6 +1687,14 @@ unsafe extern "C" fn __tlsdesc_static() {
 #[unsafe(naked)]
 unsafe extern "C" fn __tlsdesc_static() {
     core::arch::naked_asm!("ld a0, 8(a0)", "ret");
+}
+
+// AArch32 TLSDESC passes the argument in r0 and returns the TP-relative
+// offset in r0. The static resolver leaves that argument unchanged.
+#[cfg(target_arch = "arm")]
+#[unsafe(naked)]
+unsafe extern "C" fn __tlsdesc_static() {
+    core::arch::naked_asm!("bx lr");
 }
 
 unsafe extern "C" {
