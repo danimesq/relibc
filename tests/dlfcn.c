@@ -92,7 +92,7 @@ int call_tls_function_in_thread(void *argument) {
 void test_dlsym_tls_function(char *lib, const char *symbol, int rtld, int expected) {
     void *handle = dlopen(lib, rtld);
     if (!handle) {
-        printf("dlopen(%s) for TLS function failed: %s\\n", lib, dlerror());
+        printf("dlopen(%s) for TLS function failed: %s\n", lib, dlerror());
         exit(1);
     }
 
@@ -103,19 +103,19 @@ void test_dlsym_tls_function(char *lib, const char *symbol, int rtld, int expect
     };
     thrd_t thread;
     if (thrd_create(&thread, call_tls_function_in_thread, &state) != thrd_success) {
-        printf("thrd_create for TLS function %s failed\\n", symbol);
+        printf("thrd_create for TLS function %s failed\n", symbol);
         exit(3);
     }
 
     int thread_result = -1;
     if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0 ||
         state.result != expected) {
-        printf("TLS function %s returned %d, expected %d\\n",
+        printf("TLS function %s returned %d, expected %d\n",
                symbol, state.result, expected);
         exit(4);
     }
 
-    printf("worker: %s == %d\\n", symbol, state.result);
+    printf("worker: %s == %d\n", symbol, state.result);
     dlclose(handle);
 }
 
