@@ -75,17 +75,23 @@ struct tls_function_state {
     void *handle;
     const char *symbol;
     int result;
+    int init_count_before;
+    int init_count_after;
 };
 
 int call_tls_function_in_thread(void *argument) {
     struct tls_function_state *state = argument;
     int (*function)(void);
+    int (*get_init_count)(void);
     *(void **)(&function) = dlsym(state->handle, state->symbol);
-    if (!function) {
+    *(void **)(&get_init_count) = dlsym(state->handle, "get_tls_init_count");
+    if (!function || !get_init_count) {
         return 1;
     }
 
+    state->init_count_before = get_init_count();
     state->result = function();
+    state->init_count_after = get_init_count();
     return 0;
 }
 
@@ -96,10 +102,25 @@ void test_dlsym_tls_function(char *lib, const char *symbol, int rtld, int expect
         exit(1);
     }
 
+    // Initialize this DSO's dynamic TLS in the main thread first. A separate
+    // worker must run the initializer again in its own TLS block.
+    int (*function)(void);
+    int (*get_init_count)(void);
+    *(void **)(&function) = dlsym(handle, symbol);
+    *(void **)(&get_init_count) = dlsym(handle, "get_tls_init_count");
+    if (!function || !get_init_count || function() != expected ||
+        get_init_count() != 1) {
+        printf("main-thread C++ TLS initialization failed\n");
+        exit(2);
+    }
+    printf("main: %s == %d\n", symbol, expected);
+
     struct tls_function_state state = {
         .handle = handle,
         .symbol = symbol,
         .result = -1,
+        .init_count_before = -1,
+        .init_count_after = -1,
     };
     thrd_t thread;
     if (thrd_create(&thread, call_tls_function_in_thread, &state) != thrd_success) {
@@ -109,13 +130,17 @@ void test_dlsym_tls_function(char *lib, const char *symbol, int rtld, int expect
 
     int thread_result = -1;
     if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0 ||
-        state.result != expected) {
-        printf("TLS function %s returned %d, expected %d\n",
-               symbol, state.result, expected);
+        state.result != expected || state.init_count_before != 1 ||
+        state.init_count_after != 2) {
+        printf("TLS function %s returned %d, expected %d (init count %d -> %d)\n",
+               symbol, state.result, expected,
+               state.init_count_before, state.init_count_after);
         exit(4);
     }
 
     printf("worker: %s == %d\n", symbol, state.result);
+    printf("worker: tls_var_dyn init count == %d -> %d\n",
+           state.init_count_before, state.init_count_after);
     dlclose(handle);
 }
 
