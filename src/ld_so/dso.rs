@@ -251,11 +251,32 @@ pub enum RelocationKind {
     TLSDESC,
     TPOFF,
     TPOFFELF,
+    TPOFF_ARM,
     NONE,
     UNKNOWN(u32),
 }
 
 impl RelocationKind {
+    #[cfg(target_arch = "arm")]
+    pub fn new(kind: u32) -> Self {
+        // Values from AAELF32. Do not use R_* constants for another ABI here.
+        match kind {
+            0 => Self::NONE,             // R_ARM_NONE
+            2 => Self::SYMBOLIC,         // R_ARM_ABS32
+            3 => Self::OFFSET,           // R_ARM_REL32
+            13 => Self::TLSDESC,         // R_ARM_TLS_DESC
+            17 => Self::DTPMOD,          // R_ARM_TLS_DTPMOD32
+            18 | 106 => Self::DTPOFF,    // R_ARM_TLS_DTPOFF32 / R_ARM_TLS_LDO32
+            19 | 108 => Self::TPOFF_ARM, // R_ARM_TLS_TPOFF32 / R_ARM_TLS_LE32
+            20 => Self::COPY,            // R_ARM_COPY
+            21 => Self::GOT,             // R_ARM_GLOB_DAT
+            22 => Self::PLT,             // R_ARM_JUMP_SLOT
+            23 => Self::RELATIVE,        // R_ARM_RELATIVE
+            160 => Self::IRELATIVE,      // R_ARM_IRELATIVE
+            _ => Self::UNKNOWN(kind),
+        }
+    }
+
     #[cfg(target_arch = "aarch64")]
     pub fn new(kind: u32) -> Self {
         //WARNING: Only use R_AARCH64_* constants here!
@@ -1397,7 +1418,7 @@ impl DSO {
             RelocationKind::OFFSET => set_usize((s + a).wrapping_sub(p)),
             RelocationKind::RELATIVE => set_usize(self.base as usize + a),
             RelocationKind::SYMBOLIC => set_usize(s + a),
-            RelocationKind::TPOFF | RelocationKind::TPOFFELF => {
+            RelocationKind::TPOFF | RelocationKind::TPOFFELF | RelocationKind::TPOFF_ARM => {
                 assert!(
                     !tls_obj.dlopened,
                     "The {{local/initial}}-exec access model is used for symbol '{}' in '{}', which requires a static TLS block. However, the definition in '{}' resides in the dynamic TLS block because the object was loaded via dlopen(2).",
@@ -1412,11 +1433,14 @@ impl DSO {
                     0
                 };
 
-                set_usize(if reloc.kind == RelocationKind::TPOFF {
-                    (a + b).wrapping_sub(tls_obj.tls_offset)
-                } else {
-                    tls_obj.tls_offset.wrapping_sub(a + b)
-                })
+                let value = match reloc.kind {
+                    RelocationKind::TPOFF => (a + b).wrapping_sub(tls_obj.tls_offset),
+                    RelocationKind::TPOFFELF => tls_obj.tls_offset.wrapping_sub(a + b),
+                    // AArch32 uses TLS Variant I: the static TLS block follows the TCB.
+                    RelocationKind::TPOFF_ARM => tls_obj.tls_offset + b + a,
+                    _ => unreachable!(),
+                };
+                set_usize(value)
             }
             RelocationKind::IRELATIVE => unsafe {
                 let f: unsafe extern "C" fn() -> usize =
