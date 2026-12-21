@@ -21,7 +21,7 @@ echo "[armv7-redox-target] Applying the Redox/relibc target options..."
 jq '
     .os = "redox"
     | .env = "relibc"
-    | .families = ["unix"]
+    | .["target-family"] = ["unix"]
     | .["dynamic-linking"] = true
     | .["has-rpath"] = true
     | .["position-independent-executables"] = true
