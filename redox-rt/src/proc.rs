@@ -465,8 +465,6 @@ pub fn fexec_impl(
         startup_request.extend_from_slice(cwd);
     }
 
-
-
     if let Ok(sighandler_fd) = thread_fd.dup_into_upper(b"sighandler") {
         let _ = sighandler_fd.write(&SetSighandlerData {
             user_handler: 0,
