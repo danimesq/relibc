@@ -25,9 +25,9 @@ use goblin::elf64::{
 };
 
 use syscall::{
-    CallFlags, ExecStackAuxv, ExecStackHeader, GrantDesc, GrantFlags, MAP_FIXED_NOREPLACE,
-    MAP_SHARED, Map, PAGE_SIZE, PROT_EXEC, PROT_READ, PROT_WRITE, SetSighandlerData,
-    EXEC_STACK_HAS_CWD, EXEC_STACK_MAGIC, EXEC_STACK_VERSION,
+    CallFlags, EXEC_STACK_HAS_CWD, EXEC_STACK_MAGIC, EXEC_STACK_VERSION, ExecStackAuxv,
+    ExecStackHeader, GrantDesc, GrantFlags, MAP_FIXED_NOREPLACE, MAP_SHARED, Map, PAGE_SIZE,
+    PROT_EXEC, PROT_READ, PROT_WRITE, SetSighandlerData,
     error::*,
     flag::{MapFlags, SEEK_SET},
 };
@@ -47,18 +47,12 @@ pub struct InterpOverride {
     min_mmap_addr: usize,
     grants_fd: usize,
 }
-
-
 /// Append a plain C-ABI structure to the kernel startup request.
 fn append_exec_stack_pod<T>(payload: &mut Vec<u8>, value: &T) {
     // SAFETY: The caller only passes repr(C) startup ABI structures containing
     // integer fields, with no references or uninitialized padding.
-    let bytes = unsafe {
-        core::slice::from_raw_parts(
-            (value as *const T).cast::<u8>(),
-            size_of::<T>(),
-        )
-    };
+    let bytes =
+        unsafe { core::slice::from_raw_parts((value as *const T).cast::<u8>(), size_of::<T>()) };
     payload.extend_from_slice(bytes);
 }
 
@@ -434,7 +428,11 @@ pub fn fexec_impl(
         envc: envs.len(),
         env_size: env_blob.len(),
         auxc: auxv.len(),
-        cwd_size: if extrainfo.cwd.is_some() { cwd.len() } else { 0 },
+        cwd_size: if extrainfo.cwd.is_some() {
+            cwd.len()
+        } else {
+            0
+        },
     };
 
     let request_size = size_of::<ExecStackHeader>()
