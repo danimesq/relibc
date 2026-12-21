@@ -33,7 +33,7 @@ jobs:
         with:
           submodules: recursive
       - name: Install pinned Rust components
-        run: rustup component add rust-src --toolchain nightly-2026-05-24
+        run: rustup component add rust-src rustfmt --toolchain nightly-2026-05-24
       - name: Cross-check the runtime architecture backend with Redox cfg
         env:
           RUSTFLAGS: -Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"
