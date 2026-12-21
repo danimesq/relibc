@@ -10,6 +10,7 @@ use core::{cell::SyncUnsafeCell, ptr::NonNull};
 use syscall::error::*;
 
 use crate::{
+    Tcb,
     proc::{FdGuard, FdGuardUpper, ForkArgs, fork_inner},
     signal::{PosixStackt, SigStack, get_sigaltstack},
 };
