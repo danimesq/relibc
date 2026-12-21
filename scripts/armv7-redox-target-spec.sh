@@ -22,14 +22,14 @@ jq '
     .os = "redox"
     | .env = "relibc"
     | .families = ["unix"]
-    | .dynamic-linking = true
-    | .has-rpath = true
-    | .position-independent-executables = true
-    | .relro-level = "full"
-    | .has-thread-local = true
-    | .crt-static-default = true
-    | .crt-static-respected = true
-    | .crt-static-allows-dylibs = false
+    | .["dynamic-linking"] = true
+    | .["has-rpath"] = true
+    | .["position-independent-executables"] = true
+    | .["relro-level"] = "full"
+    | .["has-thread-local"] = true
+    | .["crt-static-default"] = true
+    | .["crt-static-respected"] = true
+    | .["crt-static-allows-dylibs"] = false
 ' "$TMP_FILE" > "$OUTPUT"
 
 echo "[armv7-redox-target] Wrote $OUTPUT"
