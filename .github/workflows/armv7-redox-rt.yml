@@ -31,6 +31,24 @@ permissions:
   contents: read
 
 jobs:
+  armv7-tls-layout:
+    name: Run AArch32 TLS layout regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install nightly-2026-05-24 --profile minimal
+      - name: Test AArch32 Variant I static TLS offsets
+        run: |
+          cargo +nightly-2026-05-24 test \\
+            --locked \\
+            --no-default-features \\
+            --manifest-path Cargo.toml \\
+            --lib armv7_tls_layout_tests -- --nocapture
+
   redox-rt-armv7:
     name: Check redox-rt for AArch32
     runs-on: ubuntu-24.04
