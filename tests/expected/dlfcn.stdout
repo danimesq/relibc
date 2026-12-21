@@ -19,6 +19,7 @@ main: (sharedlib.so, print)
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
+worker: get_tls_var_dyn == 7
 main: global_var == 42
 main: tls_var == 21
 main: tls_var after worker == 22
@@ -45,6 +46,7 @@ main: (sharedlib.so, print)
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
+worker: get_tls_var_dyn == 7
 main: global_var == 42
 main: tls_var == 21
 main: tls_var after worker == 22
