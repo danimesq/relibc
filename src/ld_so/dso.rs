@@ -10,7 +10,7 @@ use object::{
     },
 };
 
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+#[cfg(any(target_arch = "aarch64", target_arch = "arm", target_arch = "x86_64"))]
 use super::tcb::Tcb;
 use super::{
     debug::_r_debug,
@@ -1338,9 +1338,13 @@ impl DSO {
         };
 
         if self.dlopened {
-            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+            #[cfg(not(any(
+                target_arch = "x86_64",
+                target_arch = "aarch64",
+                target_arch = "arm"
+            )))]
             {
-                unimplemented!("`TLSDESC` relocations are not yet implemented for riscv64 and x86");
+                unimplemented!("`TLSDESC` relocations are not yet implemented for this architecture");
             }
 
             let mut tls_index = crate::header::dl_tls::dl_tls_index {
@@ -1740,6 +1744,38 @@ unsafe extern "C" fn __tlsdesc_static() {
 unsafe extern "C" {
     fn __tlsdesc_dynamic();
 }
+
+#[cfg(target_arch = "arm")]
+unsafe extern "C" fn __tlsdesc_dynamic_resolver(argument: *const TlsDescriptor) -> usize {
+    let descriptor = unsafe { &*argument };
+    let mut index = crate::header::dl_tls::dl_tls_index {
+        ti_module: descriptor.module_id + 1,
+        ti_offset: descriptor.addend,
+    };
+    let address = unsafe { __tls_get_addr(&raw mut index) } as usize;
+    let tcb = unsafe { Tcb::current() }.expect("AArch32 TLSDESC requires an active TCB");
+    address.wrapping_sub(tcb.generic.tcb_ptr as usize)
+}
+
+// The AArch32 TLSDESC resolver ABI returns a TP-relative offset in r0 and
+// preserves every other general-purpose and VFP register.
+#[cfg(target_arch = "arm")]
+core::arch::global_asm!(
+    ".syntax unified",
+    ".global __tlsdesc_dynamic",
+    ".hidden __tlsdesc_dynamic",
+    "__tlsdesc_dynamic:",
+    "push {{r1-r12, lr}}",
+    "sub sp, sp, #4",
+    ".fpu vfpv3-d16",
+    "vpush {{d0-d7}}",
+    "bl {resolver}",
+    "vpop {{d0-d7}}",
+    "add sp, sp, #4",
+    "pop {{r1-r12, lr}}",
+    "bx lr",
+    resolver = sym __tlsdesc_dynamic_resolver,
+);
 
 #[cfg(target_arch = "x86_64")]
 core::arch::global_asm!(
