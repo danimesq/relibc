@@ -24,7 +24,6 @@ impl<Os> GenericTcb<Os> {
     /// Architecture specific code to read a usize from the TCB - ARMv7-A/AArch32.
     ///
     /// Redox stores the GenericTcb address in TPIDRURW.
-    #[expect(unsafe_op_in_unsafe_fn)]
     #[inline(always)]
     #[cfg(target_arch = "arm")]
     pub unsafe fn arch_read(offset: usize) -> usize {

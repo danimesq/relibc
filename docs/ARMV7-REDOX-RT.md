@@ -5,7 +5,8 @@
 This branch builds on the independently-tested AArch32 CRT0 entry and adds
 an ARMv7 architecture selection to `redox-rt`, plus the AArch32 thread-pointer
 activation/deactivation path used by the production Relibc startup and exec
-paths.
+paths. The syscall dependency is pinned to the AArch32-capable
+`danimesq/kernel` fork revision `19f03ccea95c`.
 
 The runtime obtains its process capabilities from the existing Redox auxv:
 
