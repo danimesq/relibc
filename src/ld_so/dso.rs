@@ -10,16 +10,16 @@ use object::{
     },
 };
 
+#[cfg(not(target_arch = "arm"))]
+use super::linker::__plt_resolve_trampoline;
 #[cfg(any(target_arch = "aarch64", target_arch = "arm", target_arch = "x86_64"))]
 use super::tcb::Tcb;
 use super::{
     debug::_r_debug,
-    tls_layout::arm_tls_offset_from_tp,
     linker::{GLOBAL_SCOPE, Resolve, Scope, Symbol},
     tcb::Master,
+    tls_layout::arm_tls_offset_from_tp,
 };
-#[cfg(not(target_arch = "arm"))]
-use super::linker::__plt_resolve_trampoline;
 use crate::{
     c_str::CStr,
     header::{dl_tls::__tls_get_addr, sys_mman},
@@ -1348,13 +1348,11 @@ impl DSO {
         });
 
         if self.dlopened {
-            #[cfg(not(any(
-                target_arch = "x86_64",
-                target_arch = "aarch64",
-                target_arch = "arm"
-            )))]
+            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")))]
             {
-                unimplemented!("`TLSDESC` relocations are not yet implemented for this architecture");
+                unimplemented!(
+                    "`TLSDESC` relocations are not yet implemented for this architecture"
+                );
             }
 
             let mut tls_index = crate::header::dl_tls::dl_tls_index {
