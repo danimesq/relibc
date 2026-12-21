@@ -153,7 +153,7 @@ panic = "abort"
 
 [patch.crates-io]
 # Pin to the paired fork commit: it carries the AArch32 syscall ABI.
-redox_syscall = { git = "https://github.com/danimesq/kernel", rev = "bf75524de751a6268f5b2aa1c217b1578155a2df" }
+redox_syscall = { git = "https://github.com/danimesq/kernel", rev = "d9bf00e86ea26694521ba105ab8162dc62a2ebcd" }
 # Upstream libc 0.2.192 lacks the Redox AArch32 mcontext_t layout.
 # Keep the modern release and carry the narrow ABI extension in our vendor copy.
 libc = { path = "vendor/libc" }
