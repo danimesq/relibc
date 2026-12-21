@@ -515,7 +515,7 @@ dependencies = [
 [[package]]
 name = "redox_syscall"
 version = "0.10.0"
-source = "git+https://github.com/danimesq/kernel?rev=19f03ccea95c30dfbe50d5c01e5e0ec96243796d#19f03ccea95c30dfbe50d5c01e5e0ec96243796d"
+source = "git+https://github.com/danimesq/kernel?rev=bf75524de751a6268f5b2aa1c217b1578155a2df#bf75524de751a6268f5b2aa1c217b1578155a2df"
 dependencies = [
  "bitflags",
 ]
