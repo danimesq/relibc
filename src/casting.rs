@@ -26,14 +26,14 @@ impl ByteLiteral {
         match input {
             b' '..=b'~' => {
                 // `c_char` is an `i8` on these arches
-                #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+                #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
                 {
                     // Casting `u8` to `i8` is always safe when within the
                     // printable ascii range
                     input.cast_signed()
                 }
                 // `c_char` is already a `u8` on these arches
-                #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+                #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
                 {
                     input
                 }
@@ -56,12 +56,12 @@ impl U8PtrToCCharPtr {
     /// Unsupported architectures will panic.
     pub fn cast_const(input: *const u8) -> *const c_char {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             return input.cast();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }
@@ -76,13 +76,13 @@ impl U8PtrToCCharPtr {
     /// Unsupported architectures will panic.
     pub fn cast_mut(input: *const u8) -> *mut c_char {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             // TODO replace `as` casting with something better
             return input as *mut _;
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input.cast_mut();
         }
@@ -103,12 +103,12 @@ impl CCharPtrToU8Ptr {
     /// Unsupported architectures will panic.
     pub fn cast_const(input: *const c_char) -> *const u8 {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             return input.cast();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }
@@ -123,13 +123,13 @@ impl CCharPtrToU8Ptr {
     /// Unsupported architectures will panic.
     pub fn cast_mut(input: *const c_char) -> *mut u8 {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             // TODO replace `as` casting with something better
             return input as *mut _;
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input.cast_mut();
         }
@@ -153,12 +153,12 @@ impl CCharPtrToU8 {
     /// `input` must not be null.
     pub unsafe fn from_const(input: *const c_char) -> u8 {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             return unsafe { *input }.cast_unsigned();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return unsafe { *input };
         }
@@ -179,12 +179,12 @@ impl CCharToU8 {
     /// Unsupported architectures will panic.
     pub fn cast(input: c_char) -> u8 {
         // `c_char` is an `i8` on these arches
-        #[cfg(any(target_arch = "x86_64", target_arch = "x86", target_arch = "arm"))]
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
             return input.cast_unsigned();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }
