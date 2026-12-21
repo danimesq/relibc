@@ -14,10 +14,7 @@ pub(crate) fn arm_tls_offset_from_tp(tcb_page_size: usize, module_offset: usize)
 
 /// Convert an AArch32 TP-relative static TLS offset into its DTV module base.
 #[inline]
-pub(crate) unsafe fn arm_static_tls_dtv_entry(
-    tp: *mut u8,
-    tp_relative_offset: usize,
-) -> *mut u8 {
+pub(crate) unsafe fn arm_static_tls_dtv_entry(tp: *mut u8, tp_relative_offset: usize) -> *mut u8 {
     unsafe { tp.add(tp_relative_offset) }
 }
 
