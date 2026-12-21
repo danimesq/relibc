@@ -56,7 +56,7 @@ pub const UINT_MAX: c_uint = 0xFFFFFFFF_u32;
 // ULONG_MAX is defined in cbindgen.toml
 pub const ULLONG_MAX: c_ulonglong = 0xFFFF_FFFF_FFFF_FFFF_u64;
 
-#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
 pub const CHAR_MIN: c_char = 0;
 #[cfg(not(any(target_arch = "aarch64", target_arch = "riscv64")))]
 pub const CHAR_MIN: c_char = -0x80;
