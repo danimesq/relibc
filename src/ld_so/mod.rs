@@ -25,6 +25,7 @@ pub mod dso;
 pub mod file;
 pub mod linker;
 pub mod start;
+mod tls_layout;
 pub mod tcb;
 
 static mut STATIC_TCB_MASTER: Master = Master {
