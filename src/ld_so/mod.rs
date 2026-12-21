@@ -185,6 +185,16 @@ pub unsafe fn init(
             out(reg) tp,
         );
     }
+    #[cfg(all(target_os = "redox", target_arch = "arm"))]
+    {
+        let mut env = syscall::EnvRegisters::default();
+        let file = thr_fd
+            .dup_into_upper(b"regs/env")
+            .expect("failed to open handle for AArch32 thread registers");
+        file.read(&mut env)
+            .expect("failed to read AArch32 thread pointer");
+        tp = env.tp;
+    }
 
     if tp == 0 {
         static_init(

@@ -7,7 +7,7 @@
 
 use core::{cell::SyncUnsafeCell, ptr::NonNull};
 
-use syscall::{data::*, error::*};
+use syscall::error::*;
 
 use crate::{
     proc::{FdGuard, FdGuardUpper, ForkArgs, fork_inner},
@@ -106,12 +106,12 @@ core::arch::global_asm!(
     .globl __relibc_internal_fork_wrapper
     .type __relibc_internal_fork_wrapper, %function
 __relibc_internal_fork_wrapper:
-    push {r4-r11, lr}
+    push {{r4-r11, lr}}
     sub sp, sp, #20
     mov r1, sp
     bl {fork_impl}
     add sp, sp, #20
-    pop {r4-r11, lr}
+    pop {{r4-r11, lr}}
     bx lr
     .size __relibc_internal_fork_wrapper, . - __relibc_internal_fork_wrapper
 
@@ -124,7 +124,7 @@ __relibc_internal_fork_ret:
     bl {child_hook}
     mov r0, #0
     add sp, sp, #20
-    pop {r4-r11, lr}
+    pop {{r4-r11, lr}}
     bx lr
     .size __relibc_internal_fork_ret, . - __relibc_internal_fork_ret
 
@@ -186,13 +186,11 @@ pub unsafe fn arch_pre(stack: &mut SigStack, os: &mut SigArea) -> PosixStackt {
 /// Map an architecture exception to its POSIX signal and code.
 pub(crate) fn map_err_code(excp: &syscall::Exception) -> (usize, usize) {
     use redox_protocols::protocol::*;
-    match excp.kind {
-        0 => (SIGFPE, 1),
-        3 => (SIGTRAP, 1),
-        6 => (SIGILL, 1),
-        14 => (SIGSEGV, if excp.code & 1 == 0 { 1 } else { 2 }),
-        17 => (SIGBUS, 1),
-        18 => (SIGBUS, 3),
+    // The current ARMv7 kernel exception ABI reports a data abort as code 1
+    // and a prefetch abort as code 2. It does not yet expose the detailed FSR
+    // syndrome to userspace, so classify both conservatively as SIGSEGV.
+    match excp.code {
+        1 | 2 => (SIGSEGV, 1),
         _ => (SIGABRT, 0),
     }
 }
