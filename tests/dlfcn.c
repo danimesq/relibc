@@ -81,18 +81,71 @@ void test_dlsym_global_var(char *lib, int rtld) {
     dlclose(handle);
 }
 
+struct tls_thread_state {
+    void *handle;
+    int initial_value;
+    int updated_value;
+    int *address;
+};
+
+int read_and_update_tls_in_thread(void *argument) {
+    struct tls_thread_state *state = argument;
+    int *tls_var = dlsym(state->handle, "tls_var");
+    if (!tls_var) {
+        return 1;
+    }
+
+    state->address = tls_var;
+    state->initial_value = *tls_var;
+    *tls_var = 99;
+    state->updated_value = *tls_var;
+    return 0;
+}
+
 void test_dlsym_tls_var(char *lib, int rtld) {
     void *handle = dlopen(lib, rtld);
     if (!handle) {
         printf("dlopen(%s) failed: %s\n", lib, dlerror());
         exit(1);
     }
+
     int *tls_var = dlsym(handle, "tls_var");
     if (!tls_var) {
         printf("dlsym(handle, tls_var) failed\n");
         exit(2);
     }
+
     printf("main: tls_var == %d\n", *tls_var);
+    *tls_var = 22;
+
+    struct tls_thread_state state = {
+        .handle = handle,
+        .initial_value = -1,
+        .updated_value = -1,
+        .address = NULL,
+    };
+    thrd_t thread;
+    if (thrd_create(&thread, read_and_update_tls_in_thread, &state) != thrd_success) {
+        printf("thrd_create for dynamic TLS probe failed\n");
+        exit(3);
+    }
+
+    int thread_result = -1;
+    if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0) {
+        printf("dynamic TLS worker failed\n");
+        exit(4);
+    }
+
+    if (state.address == tls_var || state.initial_value != 21 ||
+        state.updated_value != 99 || *tls_var != 22) {
+        printf("dynamic TLS isolation failed: main=%d worker=%d->%d\n",
+               *tls_var, state.initial_value, state.updated_value);
+        exit(5);
+    }
+
+    printf("main: tls_var after worker == %d\n", *tls_var);
+    printf("worker: tls_var == %d -> %d\n",
+           state.initial_value, state.updated_value);
     dlclose(handle);
 }
 
