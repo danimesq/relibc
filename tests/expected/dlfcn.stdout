@@ -6,6 +6,8 @@ sharedlib: global_var == 42
 sharedlib: tls_var == 21
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib.so, print)
 --sharedlib_cpp.so--
 sharedlib: global_var == 42
@@ -13,6 +15,8 @@ sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib_cpp.so, print)
 --RTLD_NOW--
 add(22, 33) = 55
@@ -22,6 +26,8 @@ sharedlib: global_var == 42
 sharedlib: tls_var == 21
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib.so, print)
 --sharedlib_cpp.so--
 sharedlib: global_var == 42
@@ -29,4 +35,6 @@ sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib_cpp.so, print)
