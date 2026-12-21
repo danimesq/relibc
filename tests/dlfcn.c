@@ -155,6 +155,9 @@ void verify_tls_isolation(
     printf("main: %s after worker == %d\n", symbol, *tls_var);
     printf("worker: %s == %d -> %d\n",
            symbol, state.initial_value, state.updated_value);
+
+    // Keep the RTLD_LAZY and RTLD_NOW passes independent in this process.
+    *tls_var = initial_value;
 }
 
 void test_dlsym_initial_tls(int rtld) {
