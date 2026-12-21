@@ -6,7 +6,12 @@ This branch builds on the independently-tested AArch32 CRT0 entry and adds
 an ARMv7 architecture selection to `redox-rt`, plus the AArch32 thread-pointer
 activation/deactivation path used by the production Relibc startup and exec
 paths. The syscall dependency is pinned to the AArch32-capable
-`danimesq/kernel` fork revision `19f03ccea95c`. The cross-check also pins
+`danimesq/kernel` fork revision `19f03ccea95c`. A small vendored copy of
+upstream `libc 0.2.192` supplies the Redox AArch32 `mcontext_t` layout
+missing upstream. Its 68-byte opaque register payload matches the kernel's
+17-word `IntRegisters` frame, and compile-time assertions pin the context
+size and offset. This is a layout declaration only; it does not enable ARM
+signal delivery. The cross-check also pins
 Redox's maintained `redox-os/liblibc` compatibility mirror at
 `a2956cf6b520`, because upstream `libc 0.2.191` does not define
 `mcontext_t` for AArch32 Redox. This is a build compatibility measure only;
