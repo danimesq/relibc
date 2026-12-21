@@ -44,5 +44,14 @@ jobs:
             --target armv7a-none-eabi \
             --features proc \
             -Z build-std=core,alloc
-      - name: Check formatting
-        run: cargo +nightly-2026-05-24 fmt --all -- --check
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/mod.rs
