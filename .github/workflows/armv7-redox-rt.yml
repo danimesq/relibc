@@ -78,6 +78,12 @@ jobs:
         run: |
           rustc +nightly-2026-05-24 --edition 2024 --test src/ld_so/tls_layout.rs -o /tmp/armv7-tls-layout-tests
           /tmp/armv7-tls-layout-tests
+      - name: Check non-ARM Relibc cfg paths
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --no-default-features \
+            --lib
 
   redox-rt-armv7:
     name: Check redox-rt for AArch32
