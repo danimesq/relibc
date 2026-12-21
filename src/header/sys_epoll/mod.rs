@@ -127,9 +127,24 @@ pub struct epoll_event {
 
 /// Non-POSIX, see <https://man7.org/linux/man-pages/man3/epoll_event.3type.html>.
 ///
+/// AArch32 Redox's kernel Event record contains three 32-bit words. Pack the
+/// userspace epoll record so its 64-bit data union does not introduce an
+/// eight-byte alignment gap between the event flags and user data.
+#[cfg(all(target_os = "redox", target_pointer_width = "32"))]
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct epoll_event {
+    /// Epoll events.
+    pub events: c_uint,
+    /// User data variable.
+    pub data: epoll_data,
+}
+
+/// Non-POSIX, see <https://man7.org/linux/man-pages/man3/epoll_event.3type.html>.
+///
 /// Specifies data that the kernel should save and return when the
 /// corresponding file descriptor becomes ready.
-#[cfg(not(all(target_os = "redox", target_pointer_width = "64")))]
+#[cfg(not(target_os = "redox"))]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct epoll_event {
