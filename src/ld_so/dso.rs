@@ -14,6 +14,7 @@ use object::{
 use super::tcb::Tcb;
 use super::{
     debug::_r_debug,
+    tls_layout::arm_tls_offset_from_tp,
     linker::{GLOBAL_SCOPE, Resolve, Scope, Symbol},
     tcb::Master,
 };
@@ -239,15 +240,6 @@ impl From<&Rel> for Relocation {
 }
 
 // This is matched up to REL_* constants used by musl for ease of comparison
-/// Return the start of an AArch32 Variant I TLS module relative to TP.
-///
-/// TP points to the beginning of the TCB allocation, so every static TLS
-/// module offset includes the TCB page before its offset within the TLS area.
-#[inline]
-pub(super) fn arm_tls_offset_from_tp(tcb_page_size: usize, module_offset: usize) -> usize {
-    tcb_page_size + module_offset
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RelocationKind {
     COPY,
