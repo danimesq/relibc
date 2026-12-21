@@ -6,7 +6,7 @@ use alloc::{
     vec::Vec,
 };
 use object::elf;
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use object::{
     NativeEndian,
     read::elf::{Rela as _, Sym},
@@ -34,10 +34,10 @@ use crate::{
 #[cfg(target_os = "redox")]
 use crate::platform::{Pal, Sys};
 
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use crate::{ld_so::dso::resolve_sym, platform::types::c_uint};
 
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use super::dso::Rela;
 use super::{
     debug::{_dl_debug_state, _r_debug, RTLDState},
