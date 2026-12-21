@@ -173,10 +173,13 @@ impl epoll_event {
 
 impl core::fmt::Debug for epoll_event {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Copy packed fields before formatting so format_args! never borrows
+        // an unaligned reference on 32-bit Redox.
+        let events = self.events;
         let data: usize = self.data.into();
         f.write_fmt(core::format_args!(
             "epoll_event({} -> {:x})",
-            self.events,
+            events,
             data
         ))
     }
