@@ -80,3 +80,5 @@ jobs:
             redox-rt/src/proc.rs \
             src/start.rs \
             src/ld_so/mod.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs
