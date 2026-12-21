@@ -1,6 +1,6 @@
 use redox_rt::signal::SiginfoAbi;
 
-#[cfg(any(target_arch = "x86", target_arch = "aarch64", target_arch = "riscv64"))]
+#[cfg(any(target_arch = "x86", target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
 use crate::platform::types::c_uchar;
 use crate::platform::types::{c_uint, c_ulong};
 
@@ -56,6 +56,9 @@ pub struct ucontext {
     #[cfg(target_arch = "x86")]
     _pad: [c_ulong; 3], // pad from 9*4 to 12*4
 
+    #[cfg(target_arch = "arm")]
+    _pad: [c_ulong; 1], // Match the AArch32 redox-rt SigStack header.
+
     /// Pointer to the context that is resumed when this context returns.
     pub uc_link: *mut ucontext_t,
     /// The stack used by this context.
@@ -106,6 +109,28 @@ pub struct mcontext {
 #[repr(C)]
 pub struct mcontext {
     _opaque: [c_uchar; 272],
+}
+
+#[cfg(target_arch = "arm")]
+#[repr(C)]
+pub struct mcontext {
+    pub r0: c_ulong,
+    pub r1: c_ulong,
+    pub r2: c_ulong,
+    pub r3: c_ulong,
+    pub r4: c_ulong,
+    pub r5: c_ulong,
+    pub r6: c_ulong,
+    pub r7: c_ulong,
+    pub r8: c_ulong,
+    pub r9: c_ulong,
+    pub r10: c_ulong,
+    pub r11: c_ulong,
+    pub r12: c_ulong,
+    pub sp: c_ulong,
+    pub lr: c_ulong,
+    pub pc: c_ulong,
+    pub cpsr: c_ulong,
 }
 
 #[cfg(target_arch = "riscv64")]
