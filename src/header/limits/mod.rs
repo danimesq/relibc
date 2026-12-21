@@ -58,7 +58,7 @@ pub const ULLONG_MAX: c_ulonglong = 0xFFFF_FFFF_FFFF_FFFF_u64;
 
 #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
 pub const CHAR_MIN: c_char = 0;
-#[cfg(not(any(target_arch = "aarch64", target_arch = "riscv64")))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm")))]
 pub const CHAR_MIN: c_char = -0x80;
 pub const SCHAR_MIN: c_schar = -SCHAR_MAX - 1;
 pub const SHRT_MIN: c_short = -SHRT_MAX - 1;
