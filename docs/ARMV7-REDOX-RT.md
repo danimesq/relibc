@@ -8,6 +8,13 @@ activation/deactivation path used by the production Relibc startup and exec
 paths. The syscall dependency is pinned to the AArch32-capable
 `danimesq/kernel` fork revision `19f03ccea95c`.
 
+The workflow also generates a compile-only AArch32 Redox target spec from
+the pinned compiler's built-in `armv7a-none-eabi` spec using
+`scripts/armv7-redox-target-spec.sh`. It changes the target OS/environment
+and Redox linker/runtime options while retaining the compiler's soft-float
+AArch32 ABI. This is an experimental cross-check target, not an official Rust
+target triple or a complete production sysroot.
+
 The runtime obtains its process capabilities from the existing Redox auxv:
 
 - `AT_REDOX_THR_FD` for the current thread capability;

@@ -7,6 +7,9 @@ on:
     paths:
       - "redox-rt/**"
       - "generic-rt/**"
+      - "src/start.rs"
+      - "src/ld_so/**"
+      - "scripts/armv7-redox-target-spec.sh"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -15,6 +18,9 @@ on:
     paths:
       - "redox-rt/**"
       - "generic-rt/**"
+      - "src/start.rs"
+      - "src/ld_so/**"
+      - "scripts/armv7-redox-target-spec.sh"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -43,6 +49,24 @@ jobs:
             --manifest-path redox-rt/Cargo.toml \
             --target armv7a-none-eabi \
             --features proc \
+            -Z build-std=core,alloc
+      - name: Install the AArch32 C cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-arm-none-eabi jq
+      - name: Generate the experimental AArch32 Redox target spec
+        run: bash scripts/armv7-redox-target-spec.sh
+      - name: Check the production Relibc startup for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -mfloat-abi=soft
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path Cargo.toml \
+            --target target/armv7-redox.json \
+            --no-default-features \
             -Z build-std=core,alloc
       - name: Check formatting of the AArch32 integration files
         run: |
