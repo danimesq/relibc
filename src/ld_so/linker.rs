@@ -322,6 +322,43 @@ pub struct Me {
     pub mmap_symbols: Option<MemoryMapHandle>,
 }
 
+
+/// Convert an AArch32 TP-relative static TLS offset into its DTV module base.
+///
+/// For Variant I, TP points at the beginning of the TCB allocation and the
+/// first TLS block starts after the TCB page. DSO::tls_offset already contains
+/// that TCB-page displacement.
+#[cfg(any(target_arch = "arm", test))]
+#[inline]
+fn arm_static_tls_dtv_entry(tp: *mut u8, tp_relative_offset: usize) -> *mut u8 {
+    unsafe { tp.add(tp_relative_offset) }
+}
+
+#[cfg(test)]
+mod armv7_tls_layout_tests {
+    use super::arm_static_tls_dtv_entry;
+
+    #[test]
+    fn variant_one_dtv_entry_uses_tcb_base_without_double_page_offset() {
+        let mut storage = [0u8; 8192];
+        let tp = storage.as_mut_ptr();
+
+        // The TCB occupies one page and this module begins 64 bytes into TLS.
+        let tcb_page_size = 4096;
+        let module_offset = 64;
+        let tp_relative_offset = tcb_page_size + module_offset;
+
+        let actual = arm_static_tls_dtv_entry(tp, tp_relative_offset);
+        let expected = unsafe { tp.add(tcb_page_size + module_offset) };
+
+        assert_eq!(actual, expected);
+        assert_eq!(
+            unsafe { actual.offset_from(tp) as usize },
+            tcb_page_size + module_offset
+        );
+    }
+}
+
 pub struct Linker {
     config: Config,
 
@@ -680,16 +717,26 @@ impl Linker {
 
                     let dtv_idx = obj.tls_module_id - 1;
 
-                    if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
-                        // Below the TP
+                    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                    {
+                        // Below the TP.
                         tcb.dtv_mut()[dtv_idx] = tcb.tls_end.sub(obj.tls_offset);
-                    } else {
-                        // FIMXE(andypython): Make it above the TP
-                        //
-                        // tcb.dtv_mut().unwrap()[obj.tls_module_id - 1] =
-                        //     tcb_ptr.add(1).cast::<u8>().add(obj.tls_offset);
-                        //
-                        // FIXME(andypython): https://gitlab.redox-os.org/redox-os/relibc/-/merge_requests/570#note_35788
+                    }
+
+                    #[cfg(target_arch = "arm")]
+                    {
+                        // AArch32 Variant I uses the TCB allocation base as TP.
+                        // DSO::tls_offset already includes the TCB page, so add
+                        // it to TP directly rather than adding it to tls_start.
+                        let tp = tcb.generic.tcb_ptr.cast::<u8>();
+                        tcb.dtv_mut()[dtv_idx] =
+                            arm_static_tls_dtv_entry(tp, obj.tls_offset);
+                    }
+
+                    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "arm")))]
+                    {
+                        // These architectures place the static TLS block relative
+                        // to tls_start rather than the AArch32 TCB-base TP.
                         let tls_start = tcb.tls_end.sub(tcb.tls_len);
                         tcb.dtv_mut()[dtv_idx] = tls_start.add(obj.tls_offset);
                     }
