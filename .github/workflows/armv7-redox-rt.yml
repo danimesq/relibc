@@ -36,11 +36,11 @@ jobs:
         run: rustup component add rust-src --toolchain nightly-2026-05-24
       - name: Cross-check the runtime architecture backend
         run: |
-          cargo +nightly-2026-05-24 check \\
-            --locked \\
-            --manifest-path redox-rt/Cargo.toml \\
-            --target armv7a-none-eabi \\
-            --features proc \\
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path redox-rt/Cargo.toml \
+            --target armv7a-none-eabi \
+            --features proc \
             -Z build-std=core,alloc
       - name: Check formatting
         run: cargo +nightly-2026-05-24 fmt --all -- --check
