@@ -118,11 +118,11 @@ void verify_tls_isolation(
 ) {
     int *tls_var = dlsym(handle, symbol);
     if (!tls_var) {
-        printf("dlsym(handle, %s) failed: %s\\n", symbol, dlerror());
+        printf("dlsym(handle, %s) failed: %s\n", symbol, dlerror());
         exit(2);
     }
 
-    printf("main: %s == %d\\n", symbol, *tls_var);
+    printf("main: %s == %d\n", symbol, *tls_var);
     *tls_var = main_value;
 
     struct tls_thread_state state = {
@@ -135,32 +135,32 @@ void verify_tls_isolation(
     };
     thrd_t thread;
     if (thrd_create(&thread, read_and_update_tls_in_thread, &state) != thrd_success) {
-        printf("thrd_create for TLS probe %s failed\\n", symbol);
+        printf("thrd_create for TLS probe %s failed\n", symbol);
         exit(3);
     }
 
     int thread_result = -1;
     if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0) {
-        printf("TLS worker for %s failed\\n", symbol);
+        printf("TLS worker for %s failed\n", symbol);
         exit(4);
     }
 
     if (state.address == tls_var || state.initial_value != initial_value ||
         state.updated_value != worker_value || *tls_var != main_value) {
-        printf("TLS isolation failed for %s: main=%d worker=%d->%d\\n",
+        printf("TLS isolation failed for %s: main=%d worker=%d->%d\n",
                symbol, *tls_var, state.initial_value, state.updated_value);
         exit(5);
     }
 
-    printf("main: %s after worker == %d\\n", symbol, *tls_var);
-    printf("worker: %s == %d -> %d\\n",
+    printf("main: %s after worker == %d\n", symbol, *tls_var);
+    printf("worker: %s == %d -> %d\n",
            symbol, state.initial_value, state.updated_value);
 }
 
 void test_dlsym_initial_tls(int rtld) {
     void *handle = dlopen(NULL, rtld);
     if (!handle) {
-        printf("dlopen(NULL) for initial TLS failed: %s\\n", dlerror());
+        printf("dlopen(NULL) for initial TLS failed: %s\n", dlerror());
         exit(1);
     }
 
@@ -174,7 +174,7 @@ void test_dlsym_initial_tls(int rtld) {
 void test_dlsym_tls_var(char *lib, int rtld) {
     void *handle = dlopen(lib, rtld);
     if (!handle) {
-        printf("dlopen(%s) failed: %s\\n", lib, dlerror());
+        printf("dlopen(%s) failed: %s\n", lib, dlerror());
         exit(1);
     }
 
