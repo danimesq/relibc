@@ -267,8 +267,7 @@ version = "0.1.0"
 
 [[package]]
 name = "libc"
-version = "0.2.151"
-source = "git+https://github.com/redox-os/liblibc?rev=a2956cf6b52092bd7c8e2d8935b39058c84cbc89#a2956cf6b52092bd7c8e2d8935b39058c84cbc89"
+version = "0.2.192"
 
 [[package]]
 name = "libm"
