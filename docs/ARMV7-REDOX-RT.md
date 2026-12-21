@@ -46,10 +46,12 @@ without a paired migration.
   this work does not silently change the already-working bootstrap contract.
 - The AArch32 signal save/restore trampoline is not implemented here and is
   intentionally not registered during ARM startup.
-- The custom Redox userspace target/sysroot, dynamic-linker relocations, full
-  TLS ABI validation, and complete signal/thread conformance remain separate
-  acceptance gates. A successful CRT0 or runtime cross-build is not a claim
-  that the full libc is ready.
+- The custom Redox userspace target/sysroot, full dynamic-linker/TLS
+  execution under QEMU, and complete signal/thread conformance remain
+  separate acceptance gates. The current TLS layout invariants, static DTV
+  regression, and host-controlled C/C++ thread-isolation fixtures are
+  documented in `docs/ARMV7-TLS-VALIDATION.md`. A successful cross-build or
+  host fixture run is not a claim that the full libc is ready.
 
 ## Validation
 
