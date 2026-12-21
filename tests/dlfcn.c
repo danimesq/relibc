@@ -71,6 +71,54 @@ void test_dlsym_function(char *lib, int rtld) {
     dlclose(handle);
 }
 
+struct tls_function_state {
+    void *handle;
+    const char *symbol;
+    int result;
+};
+
+int call_tls_function_in_thread(void *argument) {
+    struct tls_function_state *state = argument;
+    int (*function)(void);
+    *(void **)(&function) = dlsym(state->handle, state->symbol);
+    if (!function) {
+        return 1;
+    }
+
+    state->result = function();
+    return 0;
+}
+
+void test_dlsym_tls_function(char *lib, const char *symbol, int rtld, int expected) {
+    void *handle = dlopen(lib, rtld);
+    if (!handle) {
+        printf("dlopen(%s) for TLS function failed: %s\\n", lib, dlerror());
+        exit(1);
+    }
+
+    struct tls_function_state state = {
+        .handle = handle,
+        .symbol = symbol,
+        .result = -1,
+    };
+    thrd_t thread;
+    if (thrd_create(&thread, call_tls_function_in_thread, &state) != thrd_success) {
+        printf("thrd_create for TLS function %s failed\\n", symbol);
+        exit(3);
+    }
+
+    int thread_result = -1;
+    if (thrd_join(thread, &thread_result) != thrd_success || thread_result != 0 ||
+        state.result != expected) {
+        printf("TLS function %s returned %d, expected %d\\n",
+               symbol, state.result, expected);
+        exit(4);
+    }
+
+    printf("worker: %s == %d\\n", symbol, state.result);
+    dlclose(handle);
+}
+
 void test_dlsym_global_var(char *lib, int rtld) {
     void *handle = dlopen(lib, rtld);
     if (!handle) {
@@ -243,6 +291,7 @@ void test(int rtld) {
     test_dlunload(SHARED_LIB, rtld);
     printf("--sharedlib_cpp.so--\n");
     test_dlsym_function(SHARED_LIB_CPP, rtld);
+    test_dlsym_tls_function(SHARED_LIB_CPP, "get_tls_var_dyn", rtld, 7);
     test_dlsym_global_var(SHARED_LIB_CPP, rtld);
     test_dlsym_tls_var(SHARED_LIB_CPP, rtld);
     test_dladdr_function(SHARED_LIB_CPP, rtld);
