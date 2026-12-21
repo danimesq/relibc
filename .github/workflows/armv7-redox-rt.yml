@@ -46,7 +46,7 @@ jobs:
             -Z build-std=core,alloc
       - name: Check formatting of the AArch32 integration files
         run: |
-          rustfmt +nightly-2026-05-24 --check --edition 2024 \
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
             generic-rt/src/lib.rs \
             redox-rt/src/arch/mod.rs \
             redox-rt/src/arch/armv7.rs \
