@@ -1336,6 +1336,13 @@ impl DSO {
         } else {
             (unsafe { &mut *ptr }, unsafe { &mut *ptr.add(1) })
         };
+        let addend = reloc.addend.unwrap_or_else(|| unsafe {
+            if cfg!(target_arch = "arm") {
+                *ptr
+            } else {
+                *ptr.add(1)
+            }
+        });
 
         if self.dlopened {
             #[cfg(not(any(
@@ -1349,7 +1356,7 @@ impl DSO {
 
             let mut tls_index = crate::header::dl_tls::dl_tls_index {
                 ti_module: tls_module_id,
-                ti_offset: reloc.addend.unwrap_or_default(),
+                ti_offset: addend,
             };
 
             // Ensure the DTV entry is initialised.
@@ -1358,11 +1365,11 @@ impl DSO {
             *resolver = __tlsdesc_dynamic as *const () as usize;
             *descriptor = Box::into_raw(Box::new(TlsDescriptor {
                 module_id: tls_module_id - 1,
-                addend: sym + reloc.addend.unwrap_or_default(),
+                addend: sym + addend,
             })) as usize;
         } else {
             *resolver = __tlsdesc_static as *const () as usize;
-            *descriptor = sym + tls_offset + reloc.addend.unwrap_or_default();
+            *descriptor = sym + tls_offset + addend;
         }
     }
 
