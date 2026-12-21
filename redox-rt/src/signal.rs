@@ -879,6 +879,21 @@ pub fn setup_sighandler(tcb: &RtTcb, first_thread: bool) {
     let _ = set_sigmask(Some(0), None);
 }
 pub type RtSigarea = RtTcb; // TODO
+/// Return the kernel signal-handler registration for the current architecture.
+///
+/// The AArch32 trampoline is not implemented yet. Keep the kernel registration
+/// empty so fork/clone cannot publish a temporary no-op entry as a real handler.
+#[cfg(target_arch = "arm")]
+pub fn current_setsighandler_struct() -> SetSighandlerData {
+    SetSighandlerData {
+        user_handler: 0,
+        excp_handler: 0,
+        thread_control_addr: 0,
+        proc_control_addr: 0,
+    }
+}
+
+#[cfg(not(target_arch = "arm"))]
 pub fn current_setsighandler_struct() -> SetSighandlerData {
     SetSighandlerData {
         user_handler: sighandler_function(),
