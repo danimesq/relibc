@@ -1,4 +1,10 @@
-use core::{cell::SyncUnsafeCell, cmp, fmt::Debug, ops::Range};
+use core::{
+    cell::SyncUnsafeCell,
+    cmp,
+    fmt::Debug,
+    ops::Range,
+    sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+};
 
 use crate::{
     DYNAMIC_PROC_INFO, RtTcb, StaticProcInfo,
@@ -70,23 +76,210 @@ fn append_exec_stack_strings(payload: &mut Vec<u8>, strings: &[&[u8]]) -> Result
     Ok(())
 }
 
-/// Test-only bridge used by the ARMv7 exec-stack rollback race harness.
+/// Test-only state for the ARMv7 exec-stack rollback race harness.
 ///
-/// The exec loader creates a fresh empty destination address space by duplicating
-/// the current thread's `addrspace` handle with the `empty` operation. Expose
-/// that same operation to the sibling pthread so it can exercise the exact target
-/// address space used by the subsequent exec request.
-#[cfg(target_arch = "arm")]
+/// This records the exact destination descriptor created by the in-flight
+/// `fexec_impl`, rather than opening a second unrelated empty address space.
+/// The sibling pthread duplicates the descriptor with an empty dup payload,
+/// which retains the same scheme FileDescription after the exec writer returns.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+static EXEC_DESTINATION_ADDRSPACE_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+static EXEC_RETAINED_ADDRSPACE_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+fn exec_probe_open(path: &[u8]) -> i32 {
+    match RtTcb::current().thread_fd().dup_into_upper(path) {
+        Ok(fd) => {
+            drop(fd);
+            0
+        }
+        Err(error) => error.errno as i32,
+    }
+}
+
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+fn exec_probe_retained_fd() -> Result<usize> {
+    let fd = EXEC_RETAINED_ADDRSPACE_FD.load(AtomicOrdering::Acquire);
+    if fd == usize::MAX {
+        Err(Error::new(EBADF))
+    } else {
+        Ok(fd)
+    }
+}
+
+/// Arm the kernel rendezvous from the calling pthread's own thread capability.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
-pub extern "C" fn redox_rt_test_open_exec_destination_addrspace() -> usize {
-    let source = RtTcb::current()
-        .thread_fd()
-        .dup_into_upper(b"addrspace")
-        .expect("test: open current address space handle");
-    source
-        .dup_into_upper(b"empty")
-        .expect("test: create empty exec destination address space")
-        .take()
+pub extern "C" fn redox_rt_test_arm_exec_publish_pause() -> i32 {
+    exec_probe_open(b"test-arm-exec-publish-pause")
+}
+
+/// Arm the independent final-publication failure.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_fail_next_exec_publish() -> i32 {
+    exec_probe_open(b"test-fail-exec-publish")
+}
+
+/// Wait at the kernel rendezvous using the calling pthread's thread capability.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_wait_exec_publish_pause() -> i32 {
+    exec_probe_open(b"test-wait-exec-publish-pause")
+}
+
+/// Release the paused exec writer from the calling pthread.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_release_exec_publish_pause() -> i32 {
+    exec_probe_open(b"test-release-exec-publish-pause")
+}
+
+/// Retain the exact in-flight destination handle across the writer's error return.
+///
+/// An empty dup payload clones the existing FileDescription. It does not invoke
+/// ProcScheme::kdup and therefore does not create a new address space.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_retain_exec_destination_addrspace() -> i32 {
+    let fd = EXEC_DESTINATION_ADDRSPACE_FD.load(AtomicOrdering::Acquire);
+    if fd == usize::MAX {
+        return EBADF as i32;
+    }
+
+    match crate::sys::dup_into_upper(fd, b"") {
+        Ok(retained_fd) => {
+            let previous = EXEC_RETAINED_ADDRSPACE_FD.swap(retained_fd, AtomicOrdering::AcqRel);
+            if previous != usize::MAX {
+                let _ = crate::sys::close(previous);
+            }
+            0
+        }
+        Err(error) => error.errno as i32,
+    }
+}
+
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+fn exec_probe_write_addrspace(words: &[usize]) -> i32 {
+    let fd = match exec_probe_retained_fd() {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            words.as_ptr().cast::<u8>(),
+            words.len() * core::mem::size_of::<usize>(),
+        )
+    };
+    match syscall::write(fd, bytes) {
+        Ok(written) if written == bytes.len() => 0,
+        Ok(_) => EIO as i32,
+        Err(error) => error.errno as i32,
+    }
+}
+
+/// Unmap the full 1 MiB stack range through the ordinary AddrSpace write ABI.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_unmap_exec_stack_range() -> i32 {
+    let words = [
+        syscall::flag::ADDRSPACE_OP_MUNMAP,
+        STACK_TOP - STACK_SIZE,
+        STACK_SIZE,
+    ];
+    exec_probe_write_addrspace(&words)
+}
+
+/// Install a one-page anonymous replacement grant at the original stack base.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_map_exec_stack_replacement() -> i32 {
+    let words = [
+        syscall::flag::ADDRSPACE_OP_MMAP,
+        usize::MAX,
+        0,
+        STACK_TOP - STACK_SIZE,
+        PAGE_SIZE,
+        (MapFlags::PROT_READ | MapFlags::PROT_WRITE | MapFlags::MAP_FIXED_NOREPLACE).bits(),
+    ];
+    let fd = match exec_probe_retained_fd() {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            words.as_ptr().cast::<u8>(),
+            words.len() * core::mem::size_of::<usize>(),
+        )
+    };
+    match syscall::write(fd, bytes) {
+        Ok(address) if address == STACK_TOP - STACK_SIZE => 0,
+        Ok(_) => EIO as i32,
+        Err(error) => error.errno as i32,
+    }
+}
+
+/// Return 1 when the replacement grant is still present, 0 when rollback removed it.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_exec_stack_replacement_present() -> i32 {
+    let fd = match exec_probe_retained_fd() {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
+    let mut grants = [GrantDesc::default(); 128];
+    let bytes = unsafe {
+        core::slice::from_raw_parts_mut(
+            grants.as_mut_ptr().cast::<u8>(),
+            grants.len() * core::mem::size_of::<GrantDesc>(),
+        )
+    };
+    let read = match syscall::read(fd, bytes) {
+        Ok(read) => read,
+        Err(error) => return error.errno as i32,
+    };
+    let entry_size = core::mem::size_of::<GrantDesc>();
+    if read % entry_size != 0 {
+        return EIO as i32;
+    }
+    let base = STACK_TOP - STACK_SIZE;
+    let count = read / entry_size;
+    if grants
+        .iter()
+        .take(count)
+        .any(|grant| grant.base == base && grant.size == PAGE_SIZE)
+    {
+        1
+    } else {
+        0
+    }
+}
+
+/// Remove the replacement grant after its ownership assertion.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_unmap_exec_stack_replacement() -> i32 {
+    let words = [
+        syscall::flag::ADDRSPACE_OP_MUNMAP,
+        STACK_TOP - STACK_SIZE,
+        PAGE_SIZE,
+    ];
+    exec_probe_write_addrspace(&words)
+}
+
+/// Close the retained descriptor after all assertions have completed.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_close_exec_destination_addrspace() -> i32 {
+    let fd = EXEC_RETAINED_ADDRSPACE_FD.swap(usize::MAX, AtomicOrdering::AcqRel);
+    if fd == usize::MAX {
+        return EBADF as i32;
+    }
+    match crate::sys::close(fd) {
+        Ok(_) => 0,
+        Err(error) => error.errno as i32,
+    }
 }
 
 pub struct ExtraInfo<'a> {
@@ -141,6 +334,11 @@ pub fn fexec_impl(
         let current_addrspace_fd = thread_fd.dup_into_upper(b"addrspace")?;
         current_addrspace_fd.dup_into_upper(b"empty")?
     };
+
+    // Publish this exact in-flight destination descriptor to the sibling test
+    // pthread. It remains valid until the paused exec write has returned.
+    #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+    EXEC_DESTINATION_ADDRSPACE_FD.store(grants_fd.as_raw_fd(), AtomicOrdering::Release);
     grants_fd.fcntl(redox_protocols::protocol::F_SETFD, O_CLOEXEC)?;
 
     // Never allow more than 1 MiB of program headers.
@@ -521,7 +719,10 @@ pub fn fexec_impl(
     }
 
     let addrspace_selection_fd = thread_fd.dup_into_upper(b"current-addrspace-exec")?;
-    addrspace_selection_fd.write(&startup_request)?;
+    let exec_write_result = addrspace_selection_fd.write(&startup_request);
+    #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+    EXEC_DESTINATION_ADDRSPACE_FD.store(usize::MAX, AtomicOrdering::Release);
+    exec_write_result?;
 
     // Close all O_CLOEXEC file descriptors. TODO: close_range?
     if extrainfo.same_process {
