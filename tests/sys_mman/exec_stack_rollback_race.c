@@ -41,7 +41,7 @@ extern unsigned long redox_rt_test_open_exec_destination_addrspace(void);
 #define REDOX_MAP_FIXED_NOREPLACE ((uintptr_t)0x0000000c)
 
 static int thread_fd = -1;
-static int addrspace_fd = -1;
+static uintptr_t addrspace_fd = UINTPTR_MAX;
 static pthread_barrier_t ready_barrier;
 static int worker_status = 0;
 
@@ -70,7 +70,7 @@ static ssize_t remote_unmap(uintptr_t base, size_t length) {
         base,
         (uintptr_t)length,
     };
-    return write(addrspace_fd, request, sizeof(request));
+    return write((int)addrspace_fd, request, sizeof(request));
 }
 
 static ssize_t remote_map_noreplace(uintptr_t base, size_t length) {
@@ -143,8 +143,8 @@ int main(void) {
      * handle would point at the caller's current mapping and test the wrong
      * address space.
      */
-    addrspace_fd = (int)redox_rt_test_open_exec_destination_addrspace();
-    if (addrspace_fd < 0)
+    addrspace_fd = redox_rt_test_open_exec_destination_addrspace();
+    if (addrspace_fd == UINTPTR_MAX)
         fail("redox_rt_test_open_exec_destination_addrspace", errno);
 
     close_probe("test-arm-exec-publish-pause");
@@ -207,7 +207,7 @@ int main(void) {
     if (status != 0)
         fail("pthread_barrier_destroy", status);
 
-    close(addrspace_fd);
+    close((int)addrspace_fd);
     execve("/bin/true", argv, envp);
 
     fail("retry exec unexpectedly returned", errno);
