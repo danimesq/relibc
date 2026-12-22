@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 /*
  * Deterministic regression for the ARMv7 exec-stack publication/rollback race.
  *
