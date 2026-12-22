@@ -1,10 +1,6 @@
-use core::{
-    cell::SyncUnsafeCell,
-    cmp,
-    fmt::Debug,
-    ops::Range,
-    sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
-};
+use core::{cell::SyncUnsafeCell, cmp, fmt::Debug, ops::Range};
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+use core::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use crate::{
     DYNAMIC_PROC_INFO, RtTcb, StaticProcInfo,
@@ -220,7 +216,12 @@ pub extern "C" fn redox_rt_test_map_exec_stack_replacement() -> i32 {
     }
 }
 
-/// Return 1 when the replacement grant is still present, 0 when rollback removed it.
+/// Return 1 when a conflicting grant still occupies the replacement page.
+///
+/// MAP_FIXED_NOREPLACE is the normal AddrSpace mapping path and avoids relying
+/// on the current file offset of a positioned scheme descriptor. If the page
+/// was removed by rollback, this probe's temporary mapping is immediately
+/// removed again before returning 0.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn redox_rt_test_exec_stack_replacement_present() -> i32 {
@@ -228,31 +229,49 @@ pub extern "C" fn redox_rt_test_exec_stack_replacement_present() -> i32 {
         Ok(fd) => fd,
         Err(error) => return error.errno as i32,
     };
-    let mut grants = [GrantDesc::default(); 128];
+    let base = STACK_TOP - STACK_SIZE;
+    let words = [
+        syscall::flag::ADDRSPACE_OP_MMAP,
+        usize::MAX,
+        0,
+        base,
+        PAGE_SIZE,
+        (MapFlags::PROT_READ | MapFlags::PROT_WRITE | MapFlags::MAP_FIXED_NOREPLACE).bits(),
+    ];
     let bytes = unsafe {
-        core::slice::from_raw_parts_mut(
-            grants.as_mut_ptr().cast::<u8>(),
-            grants.len() * core::mem::size_of::<GrantDesc>(),
+        core::slice::from_raw_parts(
+            words.as_ptr().cast::<u8>(),
+            words.len() * core::mem::size_of::<usize>(),
         )
     };
-    let read = match syscall::read(fd, bytes) {
-        Ok(read) => read,
-        Err(error) => return error.errno as i32,
-    };
-    let entry_size = core::mem::size_of::<GrantDesc>();
-    if read % entry_size != 0 {
-        return EIO as i32;
-    }
-    let base = STACK_TOP - STACK_SIZE;
-    let count = read / entry_size;
-    if grants
-        .iter()
-        .take(count)
-        .any(|grant| grant.base == base && grant.size == PAGE_SIZE)
-    {
-        1
-    } else {
-        0
+
+    match syscall::write(fd, bytes) {
+        Err(error) if error.errno == EEXIST => 1,
+        Ok(address) if address == base => {
+            let unmap = [
+                syscall::flag::ADDRSPACE_OP_MUNMAP,
+                base,
+                PAGE_SIZE,
+            ];
+            let unmap_bytes = unsafe {
+                core::slice::from_raw_parts(
+                    unmap.as_ptr().cast::<u8>(),
+                    unmap.len() * core::mem::size_of::<usize>(),
+                )
+            };
+            match syscall::write(fd, unmap_bytes) {
+                Ok(written)
+                    if written
+                        == unmap.len() * core::mem::size_of::<usize>() =>
+                {
+                    0
+                }
+                Ok(_) => EIO as i32,
+                Err(error) => error.errno as i32,
+            }
+        }
+        Ok(_) => EIO as i32,
+        Err(error) => error.errno as i32,
     }
 }
 
