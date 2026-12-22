@@ -6,6 +6,10 @@ on:
       - "tests/sys_mman/exec_stack_rollback_race.c"
       - "tests/Makefile.tests.mk"
       - ".github/workflows/armv7-exec-stack-rollback-harness.yml"
+      - "Makefile"
+      - "Cargo.toml"
+      - "redox-rt/Cargo.toml"
+      - "redox-rt/src/proc.rs"
   workflow_dispatch:
 
 permissions:
@@ -22,6 +26,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-linux-gnueabihf
+
+      - name: Compile the feature-gated AArch32 runtime probe bridge
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          cargo +nightly check \
+            --manifest-path redox-rt/Cargo.toml \
+            --target armv7a-none-eabi \
+            --features exec-lifecycle-probe \
+            -Z build-std=core,alloc \
+            -Z build-std-features=compiler-builtins-mem
 
       - name: Compile the real pthread harness for AArch32
         run: |
