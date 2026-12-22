@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 extern unsigned long getauxval(unsigned long type);
+extern unsigned long redox_rt_test_open_exec_destination_addrspace(void);
 
 #if defined(__arm__)
 
@@ -136,9 +137,15 @@ int main(void) {
      * This non-CLOEXEC handle addresses the exec writer's own address space.
      * The descriptor table is shared with its pthread sibling.
      */
-    addrspace_fd = openat(thread_fd, "addrspace", O_RDWR);
+    /*
+     * Ask redox-rt for the same kind of fresh destination address space that
+     * fexec_impl creates for this process's exec request. A plain "addrspace"
+     * handle would point at the caller's current mapping and test the wrong
+     * address space.
+     */
+    addrspace_fd = (int)redox_rt_test_open_exec_destination_addrspace();
     if (addrspace_fd < 0)
-        fail("openat(thread_fd, addrspace)", errno);
+        fail("redox_rt_test_open_exec_destination_addrspace", errno);
 
     close_probe("test-arm-exec-publish-pause");
     close_probe("test-fail-exec-publish");
