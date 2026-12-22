@@ -70,6 +70,25 @@ fn append_exec_stack_strings(payload: &mut Vec<u8>, strings: &[&[u8]]) -> Result
     Ok(())
 }
 
+/// Test-only bridge used by the ARMv7 exec-stack rollback race harness.
+///
+/// The exec loader creates a fresh empty destination address space by duplicating
+/// the current thread's `addrspace` handle with the `empty` operation. Expose
+/// that same operation to the sibling pthread so it can exercise the exact target
+/// address space used by the subsequent exec request.
+#[cfg(target_arch = "arm")]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_open_exec_destination_addrspace() -> usize {
+    let source = RtTcb::current()
+        .thread_fd()
+        .dup_into_upper(b"addrspace")
+        .expect("test: open current address space handle");
+    source
+        .dup_into_upper(b"empty")
+        .expect("test: create empty exec destination address space")
+        .take()
+}
+
 pub struct ExtraInfo<'a> {
     pub cwd: Option<&'a [u8]>,
     // POSIX states that while sigactions are reset, ignored sigactions will remain ignored.
