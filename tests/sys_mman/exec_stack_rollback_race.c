@@ -170,9 +170,9 @@ int main(void) {
      * rollback. Because the sibling deliberately leaves one replacement
      * page mapped, exactly one frame must remain allocated over that baseline.
      */
-    uintptr_t rollback_stats[12] = {0};
+    uintptr_t rollback_stats[15] = {0};
     check_probe("read exec rollback stats",
-                redox_rt_test_read_exec_rollback_stats(rollback_stats, 12));
+                redox_rt_test_read_exec_rollback_stats(rollback_stats, 15));
 
     const uintptr_t expected_magic = (uintptr_t)0x45585354UL;
     if (rollback_stats[0] != expected_magic)
@@ -202,15 +202,25 @@ int main(void) {
      * return both global counters exactly to that baseline, not free the
      * replacement frame a second time.
      */
-    if (rollback_stats[1] != rollback_stats[3] ||
-        rollback_stats[4] != rollback_stats[2]) {
+    /*
+     * Only the first page was replaced. The rollback must therefore release
+     * the other 15 original exec-stack data frames while retaining the
+     * replacement and its populated page-table path.
+     */
+    if (rollback_stats[12] != rollback_stats[3] ||
+        rollback_stats[13] != rollback_stats[4] ||
+        rollback_stats[12] + 15 != rollback_stats[1] ||
+        rollback_stats[13] != rollback_stats[2] + 15 ||
+        rollback_stats[14] != 16) {
         fprintf(stderr,
-                "EXEC-STACK-ROLLBACK-REGRESSION: frame accounting mismatch "
-                "free_before=%lu free_after=%lu used_before=%lu used_after=%lu\n",
-                (unsigned long)rollback_stats[1],
+                "EXEC-STACK-ROLLBACK-REGRESSION: selective frame accounting mismatch "
+                "free_before_cleanup=%lu free_after=%lu used_before_cleanup=%lu "
+                "used_after=%lu overlaps_before=%lu\n",
+                (unsigned long)rollback_stats[12],
                 (unsigned long)rollback_stats[3],
-                (unsigned long)rollback_stats[2],
-                (unsigned long)rollback_stats[4]);
+                (unsigned long)rollback_stats[13],
+                (unsigned long)rollback_stats[4],
+                (unsigned long)rollback_stats[14]);
         return EXIT_FAILURE;
     }
 
