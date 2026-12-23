@@ -59,3 +59,20 @@ The paired workflow cross-checks `redox-rt` and `generic-rt` for the existing
 AArch32 `armv7a-none-eabi` compiler target. This validates architecture
 selection and compilation; QEMU execution of the production
 `relibc_start_v1` path remains the next acceptance gate.
+
+
+## Exec-stack integration evidence — 2026-12-23
+
+The AArch32 integration workflows for the current Relibc PR #4 head completed successfully:
+
+- Workflow [#51210057164](https://github.com/danimesq/relibc/actions/runs/51210057164): AArch32 pthread-oriented C harness compile.
+- Workflow [#51210065083](https://github.com/danimesq/relibc/actions/runs/51210065083): host TLS fixtures, AArch32 TLS layout regression tests, and `redox-rt` AArch32 cross-check.
+- Workflow [#51210065163](https://github.com/danimesq/relibc/actions/runs/51210065163): PR-triggered AArch32 harness compile.
+
+These are compile/cross-check results. They do not mean that the C pthread harness or the feature-gated Relibc rollback bridge ran inside the QEMU guest.
+
+The complete production ARMv7 runtime regression is maintained in [danimesq/bootloader#5](https://github.com/danimesq/bootloader/pull/5). Full guest workflow [#51349472531](https://github.com/danimesq/bootloader/actions/runs/51349472531) completed successfully across all seven jobs. Its guest uses two real scheduler-managed kernel Contexts to execute the unmap/transfer/publication-failure race, and it validates replacement preservation, exact grant/frame/Arc accounting, partial-frame rollback, collision, prefix rollback, retry, the production exec child argv/envp/auxv stack, and final Context/address-space reclamation.
+
+Important source boundary: the paired bootloader workflow checked out Relibc/CRT0 commit `9d1708bf235f60dbeb167f86641b671fe17d13b2`. It did not check out this PR's head `e053cab5d7f0facfda207fda50bcba942dc63082` for the guest. Therefore the green guest proves the production kernel/loader/Relibc-CRT0 integration path, while this PR's new bridge and pthread-oriented C harness remain separately validated by their own compile/cross-check workflows only.
+
+The guest artifact [`armv7-full-kernel-qemu-evidence` (ID 17670246901)](https://github.com/danimesq/bootloader/actions/runs/51349472531/artifacts/17670246901) preserves the serial logs/traces, malformed-DTB logs, exact userspace ELF, disassembly and symbol table.
