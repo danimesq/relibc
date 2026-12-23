@@ -1,6 +1,6 @@
-use core::{cell::SyncUnsafeCell, cmp, fmt::Debug, ops::Range};
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 use core::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+use core::{cell::SyncUnsafeCell, cmp, fmt::Debug, ops::Range};
 
 use crate::{
     DYNAMIC_PROC_INFO, RtTcb, StaticProcInfo,
@@ -308,11 +308,7 @@ pub extern "C" fn redox_rt_test_exec_stack_replacement_present() -> i32 {
     match syscall::write(fd, bytes) {
         Err(error) if error.errno == EEXIST => 1,
         Ok(address) if address == base => {
-            let unmap = [
-                syscall::flag::ADDRSPACE_OP_MUNMAP,
-                base,
-                PAGE_SIZE,
-            ];
+            let unmap = [syscall::flag::ADDRSPACE_OP_MUNMAP, base, PAGE_SIZE];
             let unmap_bytes = unsafe {
                 core::slice::from_raw_parts(
                     unmap.as_ptr().cast::<u8>(),
@@ -320,12 +316,7 @@ pub extern "C" fn redox_rt_test_exec_stack_replacement_present() -> i32 {
                 )
             };
             match syscall::write(fd, unmap_bytes) {
-                Ok(written)
-                    if written
-                        == unmap.len() * core::mem::size_of::<usize>() =>
-                {
-                    0
-                }
+                Ok(written) if written == unmap.len() * core::mem::size_of::<usize>() => 0,
                 Ok(_) => EIO as i32,
                 Err(error) => error.errno as i32,
             }
