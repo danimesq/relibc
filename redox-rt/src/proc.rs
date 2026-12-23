@@ -163,6 +163,13 @@ pub extern "C" fn redox_rt_test_fail_next_exec_publish() -> i32 {
     exec_probe_open(b"test-fail-exec-publish")
 }
 
+/// Arm the independent partial stack-frame allocation failpoint.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn redox_rt_test_fail_next_exec_stack_frame_after_one() -> i32 {
+    exec_probe_open(b"test-fail-exec-stack-frame-after-one")
+}
+
 /// Wait at the kernel rendezvous using the calling pthread's thread capability.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
