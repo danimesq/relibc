@@ -26,6 +26,7 @@
 
 extern int redox_rt_test_arm_exec_publish_pause(void);
 extern int redox_rt_test_fail_next_exec_publish(void);
+extern int redox_rt_test_fail_next_exec_stack_frame_after_one(void);
 extern int redox_rt_test_wait_exec_publish_pause(void);
 extern int redox_rt_test_release_exec_publish_pause(void);
 extern int redox_rt_test_retain_exec_destination_addrspace(void);
@@ -232,7 +233,21 @@ int main(void) {
     if (status != 0)
         fail("pthread_barrier_destroy", status);
 
-    /* A second exec on the same process must not be poisoned by the failure. */
+    /*
+     * Exercise the independent partial-frame failpoint after the publication
+     * race is completely cleaned up. It fails after one stack data frame has
+     * been allocated, so the in-kernel prefix rollback must release it.
+     */
+    check_probe("arm partial stack-frame failpoint",
+                redox_rt_test_fail_next_exec_stack_frame_after_one());
+    errno = 0;
+    execve("/bin/true", argv, envp);
+    if (errno != ENOMEM)
+        fail("execve partial-frame allocation failure", errno);
+
+    puts("EXEC-STACK-ROLLBACK-REGRESSION: partial-frame rollback returned ENOMEM");
+
+    /* The same destination must remain reusable after both independent failures. */
     execve("/bin/true", argv, envp);
 
     fail("retry exec unexpectedly returned", errno);
