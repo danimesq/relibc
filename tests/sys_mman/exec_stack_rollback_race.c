@@ -184,7 +184,7 @@ int main(void) {
         rollback_stats[11] == UINTPTR_MAX) {
         fprintf(stderr,
                 "EXEC-STACK-ROLLBACK-REGRESSION: bad mapping stats "
-                "present=%lu base=%#lx exec_owned=%lu origin_matches=%lu "
+                "present=%lu base=%#lx phys_contiguous_grant=%lu origin_matches=%lu "
                 "overlaps=%lu frame=%#lx\n",
                 (unsigned long)rollback_stats[6],
                 (unsigned long)rollback_stats[7],
