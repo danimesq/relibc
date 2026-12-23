@@ -235,24 +235,22 @@ pub extern "C" fn redox_rt_test_unmap_exec_stack_range() -> i32 {
 /// Install a one-page anonymous replacement grant at the original stack base.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
-pub extern "C" fn redox_rt_test_map_exec_stack_replacement() -> i32 {
-    let fd = match exec_probe_retained_fd() {
+pub extern "C" fn redox_rt_test_map_exec_stack_replacement(source_address: usize) -> i32 {
+    let destination_fd = match exec_probe_retained_fd() {
         Ok(fd) => fd,
         Err(error) => return error.errno as i32,
     };
-    // Use the normal MemoryScheme path that allocates one private contiguous
-    // data frame. This makes the post-rollback frame accounting observable.
-    let memory_fd = match crate::sys::open_into_upper(
-        "/scheme/memory/zeroed?phys_contiguous",
-        syscall::O_RDWR,
-    ) {
+    // The sibling transfers a page it allocated and dirtied in the live source
+    // address space before exec. This guarantees the replacement frame cannot
+    // alias the original stack frame that was just unmapped.
+    let source_fd = match RtTcb::current().thread_fd().dup_into_upper(b"addrspace") {
         Ok(fd) => fd,
         Err(error) => return error.errno as i32,
     };
     let words = [
-        syscall::flag::ADDRSPACE_OP_MMAP,
-        memory_fd,
-        0,
+        syscall::flag::ADDRSPACE_OP_TRANSFER,
+        source_fd.as_raw_fd(),
+        source_address,
         STACK_TOP - STACK_SIZE,
         PAGE_SIZE,
         (MapFlags::PROT_READ | MapFlags::PROT_WRITE | MapFlags::MAP_FIXED_NOREPLACE).bits(),
@@ -263,9 +261,7 @@ pub extern "C" fn redox_rt_test_map_exec_stack_replacement() -> i32 {
             words.len() * core::mem::size_of::<usize>(),
         )
     };
-    let mapped = syscall::write(fd, bytes);
-    let _ = crate::sys::close(memory_fd);
-    match mapped {
+    match syscall::write(destination_fd, bytes) {
         Ok(address) if address == STACK_TOP - STACK_SIZE => 0,
         Ok(_) => EIO as i32,
         Err(error) => error.errno as i32,
