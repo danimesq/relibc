@@ -94,6 +94,51 @@ fn exec_probe_open(path: &[u8]) -> i32 {
     }
 }
 
+/// Read the kernel's post-rollback grant/frame/Arc snapshot into a C buffer.
+///
+/// Layout: magic, free_before, used_before, free_after, used_after,
+/// addrspace_refs, grant_present, grant_base, exec_owned,
+/// origin_frame_matches, overlapping_grants, current_frame.
+#[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_rt_test_read_exec_rollback_stats(
+    out: *mut usize,
+    count: usize,
+) -> i32 {
+    const STATS_LEN: usize = 12;
+    if out.is_null() || count < STATS_LEN {
+        return EINVAL;
+    }
+
+    let fd = match RtTcb::current()
+        .thread_fd()
+        .dup_into_upper(b"test-read-exec-rollback-stats")
+    {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
+
+    let mut values = [0usize; STATS_LEN];
+    let bytes = unsafe {
+        core::slice::from_raw_parts_mut(
+            values.as_mut_ptr().cast::<u8>(),
+            STATS_LEN * core::mem::size_of::<usize>(),
+        )
+    };
+    let read = match fd.read(bytes) {
+        Ok(read) => read,
+        Err(error) => return error.errno as i32,
+    };
+    if read != bytes.len() {
+        return EIO;
+    }
+
+    unsafe {
+        core::ptr::copy_nonoverlapping(values.as_ptr(), out, STATS_LEN);
+    }
+    0
+}
+
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 fn exec_probe_retained_fd() -> Result<usize> {
     let fd = EXEC_RETAINED_ADDRSPACE_FD.load(AtomicOrdering::Acquire);
