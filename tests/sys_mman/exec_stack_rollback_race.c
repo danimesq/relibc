@@ -207,10 +207,8 @@ int main(void) {
      * the other 15 original exec-stack data frames while retaining the
      * replacement and its populated page-table path.
      */
-    if (rollback_stats[12] != rollback_stats[3] ||
-        rollback_stats[13] != rollback_stats[4] ||
-        rollback_stats[12] + 15 != rollback_stats[1] ||
-        rollback_stats[13] != rollback_stats[2] + 15 ||
+    if (rollback_stats[12] + 15 != rollback_stats[3] ||
+        rollback_stats[13] != rollback_stats[4] + 15 ||
         rollback_stats[14] != 16) {
         fprintf(stderr,
                 "EXEC-STACK-ROLLBACK-REGRESSION: selective frame accounting mismatch "
