@@ -31,6 +31,7 @@ extern int redox_rt_test_retain_exec_destination_addrspace(void);
 extern int redox_rt_test_unmap_exec_stack_range(void);
 extern int redox_rt_test_map_exec_stack_replacement(void);
 extern int redox_rt_test_exec_stack_replacement_present(void);
+extern int redox_rt_test_read_exec_rollback_stats(uintptr_t *out, size_t count);
 extern int redox_rt_test_unmap_exec_stack_replacement(void);
 extern int redox_rt_test_close_exec_destination_addrspace(void);
 
@@ -147,6 +148,60 @@ int main(void) {
         fail("replacement grant was not preserved", present < 0 ? -present : EFAULT);
 
     puts("EXEC-STACK-ROLLBACK-REGRESSION: replacement grant preserved");
+
+    /*
+     * The kernel records the baseline immediately before mapping the exec
+     * stack, then records global frame counts and Arc references after the
+     * rollback. Because the sibling deliberately leaves one replacement
+     * page mapped, exactly one frame must remain allocated over that baseline.
+     */
+    uintptr_t rollback_stats[12] = {0};
+    check_probe("read exec rollback stats",
+                redox_rt_test_read_exec_rollback_stats(rollback_stats, 12));
+
+    const uintptr_t expected_magic = (uintptr_t)0x4558454353544154ULL;
+    if (rollback_stats[0] != expected_magic)
+        fail("rollback stats magic", EIO);
+    if (rollback_stats[6] != 1 ||
+        rollback_stats[7] != (uintptr_t)0x7ff00000UL ||
+        rollback_stats[8] != 0 ||
+        rollback_stats[9] != 0 ||
+        rollback_stats[10] != 1 ||
+        rollback_stats[11] == UINTPTR_MAX) {
+        fprintf(stderr,
+                "EXEC-STACK-ROLLBACK-REGRESSION: bad mapping stats "
+                "present=%lu base=%#lx exec_owned=%lu origin_matches=%lu "
+                "overlaps=%lu frame=%#lx\n",
+                (unsigned long)rollback_stats[6],
+                (unsigned long)rollback_stats[7],
+                (unsigned long)rollback_stats[8],
+                (unsigned long)rollback_stats[9],
+                (unsigned long)rollback_stats[10],
+                (unsigned long)rollback_stats[11]);
+        return EXIT_FAILURE;
+    }
+
+    if (rollback_stats[1] != rollback_stats[3] + 1 ||
+        rollback_stats[4] != rollback_stats[2] + 1) {
+        fprintf(stderr,
+                "EXEC-STACK-ROLLBACK-REGRESSION: frame accounting mismatch "
+                "free_before=%lu free_after=%lu used_before=%lu used_after=%lu\n",
+                (unsigned long)rollback_stats[1],
+                (unsigned long)rollback_stats[3],
+                (unsigned long)rollback_stats[2],
+                (unsigned long)rollback_stats[4]);
+        return EXIT_FAILURE;
+    }
+
+    if (rollback_stats[5] < 2) {
+        fprintf(stderr,
+                "EXEC-STACK-ROLLBACK-REGRESSION: destination Arc references "
+                "unexpectedly low: %lu\n",
+                (unsigned long)rollback_stats[5]);
+        return EXIT_FAILURE;
+    }
+
+    puts("EXEC-STACK-ROLLBACK-REGRESSION: grant ownership, frame accounting, and Arc lifetime passed");
 
     check_probe("remove replacement grant",
                 redox_rt_test_unmap_exec_stack_replacement());
