@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #if defined(__arm__)
@@ -29,7 +30,7 @@ extern int redox_rt_test_wait_exec_publish_pause(void);
 extern int redox_rt_test_release_exec_publish_pause(void);
 extern int redox_rt_test_retain_exec_destination_addrspace(void);
 extern int redox_rt_test_unmap_exec_stack_range(void);
-extern int redox_rt_test_map_exec_stack_replacement(void);
+extern int redox_rt_test_map_exec_stack_replacement(uintptr_t source_address);
 extern int redox_rt_test_exec_stack_replacement_present(void);
 extern int redox_rt_test_read_exec_rollback_stats(uintptr_t *out, size_t count);
 extern int redox_rt_test_unmap_exec_stack_replacement(void);
@@ -37,6 +38,7 @@ extern int redox_rt_test_close_exec_destination_addrspace(void);
 
 static pthread_barrier_t ready_barrier;
 static int worker_status = 0;
+static void *replacement_source_page = MAP_FAILED;
 
 static void fail(const char *operation, int error) {
     fprintf(stderr, "exec-stack-rollback-race: %s failed: errno=%d\n",
@@ -89,7 +91,7 @@ static void *replacement_worker(void *unused) {
         return NULL;
     }
 
-    status = redox_rt_test_map_exec_stack_replacement();
+    status = redox_rt_test_map_exec_stack_replacement((uintptr_t)replacement_source_page);
     if (status != 0) {
         worker_status = status;
         (void)redox_rt_test_release_exec_publish_pause();
@@ -104,6 +106,18 @@ static void *replacement_worker(void *unused) {
 }
 
 int main(void) {
+    /*
+     * Allocate and dirty a private source page before exec. The sibling will
+     * transfer this exact grant into the inactive exec destination. Because
+     * it is already allocated while the exec stack is later built, its frame
+     * cannot alias the original exec-stack frame.
+     */
+    replacement_source_page = mmap(NULL, 4096, PROT_READ | PROT_WRITE,
+                                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (replacement_source_page == MAP_FAILED)
+        fail("mmap replacement source page", errno);
+    *(volatile unsigned char *)replacement_source_page = 0x5a;
+
     check_probe("arm publication rendezvous",
                 redox_rt_test_arm_exec_publish_pause());
     check_probe("arm publication failpoint",
@@ -181,8 +195,14 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    if (rollback_stats[1] != rollback_stats[3] + 1 ||
-        rollback_stats[4] != rollback_stats[2] + 1) {
+    /*
+     * The replacement grant was transferred from the caller's address space,
+     * so it was already included in the baseline. Stack removal must therefore
+     * return both global counters exactly to that baseline, not free the
+     * replacement frame a second time.
+     */
+    if (rollback_stats[1] != rollback_stats[3] ||
+        rollback_stats[4] != rollback_stats[2]) {
         fprintf(stderr,
                 "EXEC-STACK-ROLLBACK-REGRESSION: frame accounting mismatch "
                 "free_before=%lu free_after=%lu used_before=%lu used_after=%lu\n",
