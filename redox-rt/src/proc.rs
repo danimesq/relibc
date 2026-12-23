@@ -236,25 +236,36 @@ pub extern "C" fn redox_rt_test_unmap_exec_stack_range() -> i32 {
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn redox_rt_test_map_exec_stack_replacement() -> i32 {
+    let fd = match exec_probe_retained_fd() {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
+    // Use the normal MemoryScheme path that allocates one private contiguous
+    // data frame. This makes the post-rollback frame accounting observable.
+    let memory_fd = match crate::sys::open_into_upper(
+        "/scheme/memory/zeroed?phys_contiguous",
+        syscall::O_RDWR,
+    ) {
+        Ok(fd) => fd,
+        Err(error) => return error.errno as i32,
+    };
     let words = [
         syscall::flag::ADDRSPACE_OP_MMAP,
-        usize::MAX,
+        memory_fd,
         0,
         STACK_TOP - STACK_SIZE,
         PAGE_SIZE,
         (MapFlags::PROT_READ | MapFlags::PROT_WRITE | MapFlags::MAP_FIXED_NOREPLACE).bits(),
     ];
-    let fd = match exec_probe_retained_fd() {
-        Ok(fd) => fd,
-        Err(error) => return error.errno as i32,
-    };
     let bytes = unsafe {
         core::slice::from_raw_parts(
             words.as_ptr().cast::<u8>(),
             words.len() * core::mem::size_of::<usize>(),
         )
     };
-    match syscall::write(fd, bytes) {
+    let mapped = syscall::write(fd, bytes);
+    let _ = crate::sys::close(memory_fd);
+    match mapped {
         Ok(address) if address == STACK_TOP - STACK_SIZE => 0,
         Ok(_) => EIO as i32,
         Err(error) => error.errno as i32,
