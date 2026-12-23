@@ -186,8 +186,9 @@ pub extern "C" fn redox_rt_test_release_exec_publish_pause() -> i32 {
 
 /// Retain the exact in-flight destination handle across the writer's error return.
 ///
-/// An empty dup payload clones the existing FileDescription. It does not invoke
-/// ProcScheme::kdup and therefore does not create a new address space.
+/// The feature-gated `test-retain` dup operation creates a new Proc handle
+/// retaining the exact same AddrSpaceWrapper Arc. Ordinary `empty` dup creates
+/// a distinct address space and must not be used for this race harness.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn redox_rt_test_retain_exec_destination_addrspace() -> i32 {
@@ -196,7 +197,7 @@ pub extern "C" fn redox_rt_test_retain_exec_destination_addrspace() -> i32 {
         return EBADF as i32;
     }
 
-    match crate::sys::dup_into_upper(fd, b"") {
+    match crate::sys::dup_into_upper(fd, b"test-retain") {
         Ok(retained_fd) => {
             let previous = EXEC_RETAINED_ADDRSPACE_FD.swap(retained_fd, AtomicOrdering::AcqRel);
             if previous != usize::MAX {
