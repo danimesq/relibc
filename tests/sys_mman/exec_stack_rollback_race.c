@@ -159,7 +159,7 @@ int main(void) {
     check_probe("read exec rollback stats",
                 redox_rt_test_read_exec_rollback_stats(rollback_stats, 12));
 
-    const uintptr_t expected_magic = (uintptr_t)0x4558454353544154ULL;
+    const uintptr_t expected_magic = (uintptr_t)0x45585354UL;
     if (rollback_stats[0] != expected_magic)
         fail("rollback stats magic", EIO);
     if (rollback_stats[6] != 1 ||
