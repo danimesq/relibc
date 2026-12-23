@@ -96,16 +96,17 @@ fn exec_probe_open(path: &[u8]) -> i32 {
 
 /// Read the kernel's post-rollback grant/frame/Arc snapshot into a C buffer.
 ///
-/// Layout: magic, free_before, used_before, free_after, used_after,
+/// Layout: magic, baseline free/used, post-rollback free/used,
 /// addrspace_refs, grant_present, grant_base, phys_contiguous_grant,
-/// origin_frame_matches, overlapping_grants, current_frame.
+/// origin_frame_matches, post-rollback overlaps, current_frame,
+/// pre-rollback free/used, pre-rollback overlaps.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_rt_test_read_exec_rollback_stats(
     out: *mut usize,
     count: usize,
 ) -> i32 {
-    const STATS_LEN: usize = 12;
+    const STATS_LEN: usize = 15;
     if out.is_null() || count < STATS_LEN {
         return EINVAL;
     }
@@ -228,14 +229,14 @@ fn exec_probe_write_addrspace(words: &[usize]) -> i32 {
     }
 }
 
-/// Unmap the full 1 MiB stack range through the ordinary AddrSpace write ABI.
+/// Unmap only the first stack page through the ordinary AddrSpace write ABI.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn redox_rt_test_unmap_exec_stack_range() -> i32 {
     let words = [
         syscall::flag::ADDRSPACE_OP_MUNMAP,
         STACK_TOP - STACK_SIZE,
-        STACK_SIZE,
+        PAGE_SIZE,
     ];
     exec_probe_write_addrspace(&words)
 }
