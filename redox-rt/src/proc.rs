@@ -76,8 +76,8 @@ fn append_exec_stack_strings(payload: &mut Vec<u8>, strings: &[&[u8]]) -> Result
 ///
 /// This records the exact destination descriptor created by the in-flight
 /// `fexec_impl`, rather than opening a second unrelated empty address space.
-/// The sibling pthread duplicates the descriptor with an empty dup payload,
-/// which retains the same scheme FileDescription after the exec writer returns.
+/// The sibling pthread uses the feature-gated `test-retain` selector to create
+/// a second handle backed by the same address-space Arc after the exec writer returns.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 static EXEC_DESTINATION_ADDRSPACE_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
@@ -97,7 +97,7 @@ fn exec_probe_open(path: &[u8]) -> i32 {
 /// Read the kernel's post-rollback grant/frame/Arc snapshot into a C buffer.
 ///
 /// Layout: magic, free_before, used_before, free_after, used_after,
-/// addrspace_refs, grant_present, grant_base, exec_owned,
+/// addrspace_refs, grant_present, grant_base, phys_contiguous_grant,
 /// origin_frame_matches, overlapping_grants, current_frame.
 #[cfg(all(target_arch = "arm", feature = "exec-lifecycle-probe"))]
 #[unsafe(no_mangle)]
