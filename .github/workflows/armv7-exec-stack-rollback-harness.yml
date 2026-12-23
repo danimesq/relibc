@@ -1,6 +1,17 @@
 name: ARMv7 exec-stack rollback harness compile
 
 on:
+  push:
+    branches:
+      - "audit/exec-stack-rollback-harness-20261222"
+    paths:
+      - "tests/sys_mman/exec_stack_rollback_race.c"
+      - "tests/Makefile.tests.mk"
+      - "Makefile"
+      - "Cargo.toml"
+      - "redox-rt/Cargo.toml"
+      - "redox-rt/src/proc.rs"
+      - ".github/workflows/armv7-exec-stack-rollback-harness.yml"
   pull_request:
     paths:
       - "tests/sys_mman/exec_stack_rollback_race.c"
@@ -32,8 +43,8 @@ jobs:
 
       - name: Compile the feature-gated AArch32 runtime probe bridge
         run: |
-          rustup toolchain install nightly --profile minimal --component rust-src
-          cargo +nightly check \
+          rustup toolchain install nightly-2026-05-24 --profile minimal --component rust-src
+          cargo +nightly-2026-05-24 check \
             --manifest-path redox-rt/Cargo.toml \
             --target armv7a-none-eabi \
             --features exec-lifecycle-probe \
