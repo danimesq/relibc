@@ -19,7 +19,8 @@ rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
 
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."
 jq '
-    .os = "redox"
+    .["llvm-target"] = "armv7-unknown-redox"
+    | .os = "redox"
     | .env = "relibc"
     | .cpu = "cortex-a7"
     | .features = "+v7,+vfp4,+neon,+thumb2"
