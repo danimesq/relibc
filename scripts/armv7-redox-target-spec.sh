@@ -2,7 +2,7 @@
 # Generate a compile-only AArch32 Redox target spec from the pinned Rust target.
 #
 # This does not install or claim an official Rust target. It lets Cargo select
-# target_os=redox dependencies while reusing rustc's tested ARMv7-A soft-float ABI.
+# target_os=redox dependencies while preserving the ARMv7-A EABI hard-float ABI.
 
 set -euo pipefail
 
@@ -13,14 +13,16 @@ trap 'rm -f "$TMP_FILE"' EXIT
 
 mkdir -p "$(dirname "$OUTPUT")"
 
-echo "[armv7-redox-target] Reading pinned armv7a-none-eabi target spec..."
+echo "[armv7-redox-target] Reading the pinned ARMv7-A hard-float Linux target spec..."
 rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
-    --target armv7a-none-eabi > "$TMP_FILE"
+    --target armv7-unknown-linux-gnueabihf > "$TMP_FILE"
 
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."
 jq '
     .os = "redox"
-    | .env = ""
+    | .env = "relibc"
+    | .cpu = "cortex-a7"
+    | .features = "+v7,+vfp4,+neon,+thumb2"
     | .["target-family"] = ["unix"]
     | .["dynamic-linking"] = true
     | .["relocation-model"] = "pic"
