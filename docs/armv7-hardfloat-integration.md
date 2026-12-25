@@ -60,17 +60,22 @@ but the C source-level tag is not re-created by this first header slice.
 ## Current acceptance boundary
 
 The first complete hard-float cross-check passed in GitHub Actions run
-[ #193 ](https://github.com/danimesq/relibc/actions/runs/51805358521) at
-commit `ae783073c5e16417021294b8d03f761bd4668893`. It checked the AArch32
-runtime backend, production Relibc `cargo check`, built a non-empty
+[#193](https://github.com/danimesq/relibc/actions/runs/51805358521). It checked
+the AArch32 runtime backend, production Relibc `cargo check`, built a non-empty
 `librelibc.a`, generated the ARM header with cbindgen, compiled a C consumer
-against that header, and passed the formatting step. The host TLS fixtures and
-AArch32 TLS layout test jobs also passed in that run.
+against that header, and passed formatting. The host TLS fixtures and
+AArch32 TLS layout tests also passed.
 
-The branch subsequently corrected the public type of the opaque `u_fp0`
-pointer from `user_fp *` to `void *`. Run #195 is validating that exact newer
-head. Even after it passes, these checks establish cross-compilation and
-header layout only, not runtime behavior on H3.
+The next exact head passed in [run #199](https://github.com/danimesq/relibc/actions/runs/51805991191)
+after setting the temporary target's LLVM triple to `armv7-unknown-redox`
+and preserving the hard-float target options. This run also passed the
+production Relibc static-library build and generated-header checks.
+
+The current follow-up adds stronger `struct user` offset assertions and
+uses the ARM UAPI type of `u_ar0` (an address-sized `unsigned long`). It is
+being checked by [run #202](https://github.com/danimesq/relibc/actions/runs/51806300790).
+Even when that finishes, the evidence is cross-compilation and header layout,
+not runtime behavior on H3.
 
 Remaining runtime work includes:
 
