@@ -6,7 +6,7 @@
 //! storage layout is identical; users that need individual FPA bitfields
 //! should decode those words explicitly.
 
-use crate::platform::types::{c_char, c_int, c_long, c_uint, c_ulong, c_ulonglong};
+use crate::platform::types::{c_char, c_int, c_long, c_uint, c_ulong, c_ulonglong, c_void};
 
 /// General-purpose registers saved in an AArch32 user register frame.
 ///
@@ -65,7 +65,7 @@ pub struct user {
     pub u_comm: [c_char; 32],
     pub u_debugreg: [c_int; 8],
     pub u_fp: user_fp,
-    pub u_fp0: *mut user_fp,
+    pub u_fp0: *mut c_void,
 }
 
 pub type elf_greg_t = c_ulong;
