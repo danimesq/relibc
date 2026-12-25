@@ -60,7 +60,7 @@ pub struct user {
     pub start_stack: c_ulong,
     pub signal: c_long,
     pub reserved: c_int,
-    pub u_ar0: *mut user_regs_struct,
+    pub u_ar0: c_ulong,
     pub magic: c_ulong,
     pub u_comm: [c_char; 32],
     pub u_debugreg: [c_int; 8],
@@ -81,4 +81,7 @@ const _: () = {
     assert!(core::mem::size_of::<user_vfp>() == 264);
     assert!(core::mem::align_of::<user_vfp>() == 8);
     assert!(core::mem::size_of::<user_vfp_exc>() == 12);
+    assert!(core::mem::size_of::<user>() == 296);
+    assert!(core::mem::offset_of!(user, u_fp) == 176);
+    assert!(core::mem::offset_of!(user, u_fp0) == 292);
 };
