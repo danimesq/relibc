@@ -53,7 +53,7 @@ fn main() {
     }
 
     if target == "armv7-unknown-redox" {
-        // Keep the C side on the same AAPCS32 hard-float baseline as rustc.
+        // Match rustc and the H3 cross-toolchain: ARMv7-A EABI hard-float.
         cc_builder = cc_builder
             .flag("-march=armv7-a")
             .flag("-mfpu=neon-vfpv4")

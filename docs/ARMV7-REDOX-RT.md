@@ -18,12 +18,14 @@ Redox's maintained `redox-os/liblibc` compatibility mirror at
 the AArch32 `ucontext_t/mcontext_t` layout still needs a dedicated ABI
 definition and signal tests before signal support can be enabled.
 
-The workflow also generates a compile-only AArch32 Redox target spec from
-the pinned compiler's built-in `armv7a-none-eabi` spec using
-`scripts/armv7-redox-target-spec.sh`. It changes the target OS/environment
-and Redox linker/runtime options while retaining the compiler's soft-float
-AArch32 ABI. This is an experimental cross-check target, not an official Rust
-target triple or a complete production sysroot.
+The initial PR #3 workflow generated a compile-only AArch32 Redox target
+from the pinned compiler's `armv7a-none-eabi` spec and retained its soft-float
+ABI. The follow-up in PR #6 replaces that bridge with Rust's
+`armv7-unknown-linux-gnueabihf` target properties, switches the LLVM triple
+to `armv7-unknown-redox`, and preserves the hard-float ABI. This JSON target
+is still only a validation bridge, not an official built-in Rust target or a
+complete production sysroot. The maintained Redox Rust source patch in
+`/redox` adds the built-in target for the eventual packaged toolchain.
 
 The runtime obtains its process capabilities from the existing Redox auxv:
 

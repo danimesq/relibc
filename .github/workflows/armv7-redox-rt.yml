@@ -4,11 +4,18 @@ on:
   push:
     branches:
       - armv7/redox-rt-process-startup-20261221
+      - armv7/redox-rt-hardfloat-and-user-headers-20261225
     paths:
       - "redox-rt/**"
       - "generic-rt/**"
       - "src/start.rs"
       - "src/ld_so/**"
+      - "src/header/**"
+      - "include/sys/user.h"
+      - "cbindgen.globdefs.toml"
+      - "config.mk"
+      - "build.rs"
+      - "vendor/libc/**"
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
       - "scripts/armv7-redox-target-spec.sh"
@@ -22,6 +29,12 @@ on:
       - "generic-rt/**"
       - "src/start.rs"
       - "src/ld_so/**"
+      - "src/header/**"
+      - "include/sys/user.h"
+      - "cbindgen.globdefs.toml"
+      - "config.mk"
+      - "build.rs"
+      - "vendor/libc/**"
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
       - "scripts/armv7-redox-target-spec.sh"
@@ -94,27 +107,26 @@ jobs:
           submodules: recursive
       - name: Install pinned Rust components
         run: rustup component add rust-src rustfmt --toolchain nightly-2026-05-24
-      - name: Cross-check the runtime architecture backend with Redox cfg
-        env:
-          RUSTFLAGS: -Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"
+      - name: Install the AArch32 hard-float C cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-arm-none-eabi jq
+      - name: Generate the ARMv7-A hard-float Redox target spec
+        run: bash scripts/armv7-redox-target-spec.sh
+      - name: Check redox-rt for the hard-float Redox target
         run: |
           cargo +nightly-2026-05-24 check \
             --locked \
             --manifest-path redox-rt/Cargo.toml \
-            --target armv7a-none-eabi \
+            --target target/armv7-redox.json \
             --features proc \
-            -Z build-std=core,alloc
-      - name: Install the AArch32 C cross-compiler
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes gcc-arm-none-eabi jq
-      - name: Generate the experimental AArch32 Redox target spec
-        run: bash scripts/armv7-redox-target-spec.sh
+            -Z build-std=core,alloc \
+            -Z json-target-spec
       - name: Check the production Relibc startup for AArch32 Redox
         env:
           CC: arm-none-eabi-gcc
           AR: arm-none-eabi-ar
-          CFLAGS: -mfloat-abi=soft
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
         run: |
           cargo +nightly-2026-05-24 check \
             --locked \
@@ -127,7 +139,7 @@ jobs:
         env:
           CC: arm-none-eabi-gcc
           AR: arm-none-eabi-ar
-          CFLAGS: -mfloat-abi=soft
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
         run: |
           cargo +nightly-2026-05-24 build \
             --locked \
@@ -140,6 +152,38 @@ jobs:
             -Z build-std=core,alloc \
             -Z json-target-spec
           test -s target/armv7-redox/release/librelibc.a
+      - name: Install cbindgen for generated user headers
+        run: cargo install cbindgen --locked
+      - name: Generate and compile-check the AArch32 sys/user.h ABI
+        run: |
+          set -euo pipefail
+          include_dir="$PWD/target/armv7-redox/include"
+          mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
+          cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
+            | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
+                --output "$include_dir/arch/arm/user.h"
+          cp include/sys/user.h "$include_dir/sys/user.h"
+          arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+            -I "$include_dir" -x c -fsyntax-only - <<'EOF'
+          #include <sys/user.h>
+          _Static_assert(sizeof(struct user_regs_struct) == 72,
+                         "AArch32 register snapshot must contain 18 words");
+          _Static_assert(sizeof(struct fp_reg) == 12,
+                         "AArch32 legacy FPA register must occupy 12 bytes");
+          _Static_assert(sizeof(struct user_fp) == 116,
+                         "AArch32 legacy FPA state layout changed");
+          _Static_assert(sizeof(struct user_vfp_exc) == 12,
+                         "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 264,
+                         "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
+          int main(void) { return 0; }
+          EOF
       - name: Check formatting of the AArch32 integration files
         run: |
           rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
@@ -153,6 +197,7 @@ jobs:
             src/ld_so/dso.rs \
             src/ld_so/linker.rs \
             src/ld_so/mod.rs \
-            src/ld_so/tls_layout.rs
+            src/ld_so/tls_layout.rs \
+            src/header/arch_arm_user/mod.rs
           rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
             vendor/libc/src/unix/redox/mod.rs
