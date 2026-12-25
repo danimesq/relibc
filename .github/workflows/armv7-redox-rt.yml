@@ -170,6 +170,8 @@ jobs:
                          "AArch32 legacy FPA state layout changed");
           _Static_assert(sizeof(struct user_vfp_exc) == 12,
                          "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 260,
+                         "AArch32 VFP register layout changed");
           int main(void) { return 0; }
           EOF
       - name: Check formatting of the AArch32 integration files
@@ -185,7 +187,7 @@ jobs:
             src/ld_so/dso.rs \
             src/ld_so/linker.rs \
             src/ld_so/mod.rs \
-            src/ld_so/tls_layout.rs
+            src/ld_so/tls_layout.rs \
             src/header/arch_arm_user/mod.rs
           rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
             vendor/libc/src/unix/redox/mod.rs
