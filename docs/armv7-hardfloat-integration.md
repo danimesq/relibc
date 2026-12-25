@@ -32,6 +32,26 @@ The parent branches already contain more than compiler-name preparation:
 These distinctions matter: a successful compile-only backend check is not
 proof of a complete libc runtime.
 
+## Historical reconciliation after PR #5
+
+PR #5 was merged into `main` at
+`58f758ddfb8f9390b90c21efc7fa1bfa5f84a588`. Its original five commits
+remain unchanged, including their original timestamps.
+
+The stacked branches now carry that original ancestry through two-parent
+merge commits:
+- PR #2 sync: `d038be71a9c8755e00a1f70f2bd68b5c4bc34d81`
+- PR #3 sync: `37a0c90f918e257dbdc42838d2bb4e36254766ec`
+- PR #4 sync: `a8ad24e25b09a9484591914c9745458765468c0a`
+- PR #6 reconciliation: `7766e6637e86aad4cd99aef368a115f33cb25f87`
+
+PR #6's reconciliation commit keeps the synchronized PR #3 head as its first
+parent and the previous PR #6 head as its second parent. Its tree inherits the
+hard-float tool mapping and C flags from the merged PR #5 history. The net
+PR #6 diff therefore contains neither a new `config.mk` hard-float block nor
+a duplicate `build.rs` flag block. Existing published commits were not
+rewritten, rebased, or force-pushed.
+
 ## This branch: hard-float and public ARM headers
 
 This follow-up branch is based on PR #3 and prepares the parent runtime line
