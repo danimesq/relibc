@@ -1,0 +1,68 @@
+name: ARMv7 exec-stack rollback harness compile
+
+on:
+  push:
+    branches:
+      - "audit/exec-stack-rollback-harness-20261222"
+    paths:
+      - "tests/sys_mman/exec_stack_rollback_race.c"
+      - "tests/Makefile.tests.mk"
+      - "Makefile"
+      - "Cargo.toml"
+      - "redox-rt/Cargo.toml"
+      - "redox-rt/src/proc.rs"
+      - ".github/workflows/armv7-exec-stack-rollback-harness.yml"
+  pull_request:
+    paths:
+      - "tests/sys_mman/exec_stack_rollback_race.c"
+      - "tests/Makefile.tests.mk"
+      - ".github/workflows/armv7-exec-stack-rollback-harness.yml"
+      - "Makefile"
+      - "Cargo.toml"
+      - "redox-rt/Cargo.toml"
+      - "redox-rt/src/proc.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-aarch32-harness:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out Relibc
+        uses: actions/checkout@v4
+
+      - name: Initialize repository submodules
+        run: git submodule update --init --recursive
+
+      - name: Install AArch32 C compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf
+
+      - name: Compile the feature-gated AArch32 runtime probe bridge
+        env:
+          RUSTFLAGS: -Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"
+        run: |
+          rustup toolchain install nightly-2026-05-24 --profile minimal --component rust-src
+          cargo +nightly-2026-05-24 check \
+            --manifest-path redox-rt/Cargo.toml \
+            --target armv7a-none-eabi \
+            --features exec-lifecycle-probe \
+            -Z build-std=core,alloc \
+            -Z build-std-features=compiler-builtins-mem
+
+      - name: Compile the real pthread harness for AArch32
+        run: |
+          arm-linux-gnueabihf-gcc \
+            -std=c11 -Wall -Wextra -Werror -pedantic \
+            -fsyntax-only \
+            tests/sys_mman/exec_stack_rollback_race.c
+
+      - name: Compile the non-AArch32 skip path
+        run: |
+          gcc \
+            -std=c11 -Wall -Wextra -Werror -pedantic \
+            -fsyntax-only \
+            tests/sys_mman/exec_stack_rollback_race.c

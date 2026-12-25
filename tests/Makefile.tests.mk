@@ -348,7 +348,8 @@ VARIED_NAMES=\
 
 ifeq ($(IS_REDOX),1)
 VARIED_NAMES+=\
-	redox_ring_ramfs
+	redox_ring_ramfs \
+	sys_mman/exec_stack_rollback_race
 endif
 
 # Tests that only working with when ld.so exist
