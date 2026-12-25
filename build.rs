@@ -56,7 +56,7 @@ fn main() {
         // Keep the C side on the same AAPCS32 hard-float baseline as rustc.
         cc_builder = cc_builder
             .flag("-march=armv7-a")
-            .flag("-mfpu=vfpv3-d16")
+            .flag("-mfpu=neon-vfpv4")
             .flag("-mfloat-abi=hard");
     }
 
