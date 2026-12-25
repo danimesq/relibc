@@ -99,6 +99,6 @@ ifeq ($(TARGET),armv7-unknown-redox)
 	export AR=armv7-unknown-redox-ar
 	export NM=armv7-unknown-redox-nm
 	export OBJCOPY=armv7-unknown-redox-objcopy
-	export CPPFLAGS=-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard
+	export CPPFLAGS=-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
 	LD_SONAME=libc.so.1
 endif
