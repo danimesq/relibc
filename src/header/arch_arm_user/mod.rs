@@ -78,5 +78,7 @@ const _: () = {
     assert!(core::mem::size_of::<user_regs_struct>() == 18 * 4);
     assert!(core::mem::size_of::<fp_reg>() == 3 * 4);
     assert!(core::mem::size_of::<user_fp>() == 116);
+    assert!(core::mem::size_of::<user_vfp>() == 264);
+    assert!(core::mem::align_of::<user_vfp>() == 8);
     assert!(core::mem::size_of::<user_vfp_exc>() == 12);
 };
