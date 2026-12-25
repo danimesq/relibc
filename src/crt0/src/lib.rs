@@ -8,6 +8,26 @@ use core::{
     ffi::{c_char, c_int},
 };
 
+// AArch32 Redox uses the base AAPCS32/EABI calling convention for the
+// first userspace ABI. The initial process stack is supplied by the process
+// creator; _start preserves its original address in r0 for relibc_crt0.
+#[cfg(target_arch = "arm")]
+global_asm!(
+    ".syntax unified",
+    ".arm",
+    ".section .text._start, \"ax\", %progbits",
+    ".balign 4",
+    ".globl _start",
+    ".type _start, %function",
+    "_start:",
+    "mov r0, sp",
+    "bic sp, sp, #7",
+    "bl relibc_crt0",
+    "1:",
+    "b 1b",
+    ".size _start, . - _start",
+);
+
 #[cfg(target_arch = "aarch64")]
 global_asm!(
     "
