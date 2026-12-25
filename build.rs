@@ -52,6 +52,14 @@ fn main() {
         cc_builder = cc_builder.flag("-mno-outline-atomics")
     }
 
+    if target == "armv7-unknown-redox" {
+        // Keep the C side on the same AAPCS32 hard-float baseline as rustc.
+        cc_builder = cc_builder
+            .flag("-march=armv7-a")
+            .flag("-mfpu=vfpv3-d16")
+            .flag("-mfloat-abi=hard");
+    }
+
     cc_builder
         .flag("-fno-stack-protector")
         .flag("-Wno-expansion-to-defined")
