@@ -1,0 +1,77 @@
+# ARMv7-A Redox userspace integration status
+
+## Target contract
+
+The H3 userspace target is `armv7-unknown-redox` with ARMv7-A EABI
+hard-float, Cortex-A7, VFPv4 and NEON. The Linux hard-float ARMv7 Rust target
+is used as the basis for the temporary JSON target in
+`scripts/armv7-redox-target-spec.sh`; the script changes the OS to Redox,
+selects the relibc environment and preserves the hard-float target properties.
+
+This JSON specification is a validation bridge, not an official built-in
+Rust target. The maintained Redox Rust fork still needs its built-in
+`armv7-unknown-redox` target before a packaged toolchain can advertise it.
+
+## Existing AArch32 work in the parent PR stack
+
+The parent branches already contain more than compiler-name preparation:
+
+- PR #2 adds the AArch32 process entry to the CRT0 archive. Its CI uses
+  `armv7a-none-eabi`, so it proves a bare-metal CRT entry object and symbol
+  layout, not a Redox hard-float libc.
+- PR #3 adds the first `redox-rt` AArch32 backend, process/fork/clone shims,
+  thread-pointer activation through `regs/env`, and the initial Variant I
+  TLS address layout. Its original Redox target-spec workflow used the
+  soft-float bare-metal target as a bridge. Its signal entry remains an
+  explicit stub and is not a working POSIX signal trampoline.
+- PR #4 adds the pthread-oriented exec-stack rollback test bridge and C
+  harness. Its CI compiles the harness; it does not execute that harness in
+  the guest. The separate Bootloader guest run documented in PR #4 checked
+  out the parent PR #3 Relibc commit, not PR #4's head.
+
+These distinctions matter: a successful compile-only backend check is not
+proof of a complete libc runtime.
+
+## This branch: hard-float and public ARM headers
+
+This follow-up branch is based on PR #3 and prepares the parent runtime line
+for the selected H3 ABI:
+
+- Adds the ARMv7 hard-float tool prefix to `config.mk`.
+- Applies identical ARMv7-A / VFPv4-NEON / hard-float options to C sources
+  compiled by `build.rs`.
+- Derives the temporary Redox target from Rust's
+  `armv7-unknown-linux-gnueabihf` specification rather than the soft-float
+  bare-metal target.
+- Registers `arch_arm_user` in the header generator.
+- Adds `include/arch/arm/user.h` generation from C declarations and routes
+  `include/sys/user.h` through `__arm__`.
+- Adds compile-time Rust layout assertions and an ARM cross-compiler
+  header-consumer check for general registers, legacy FPA state and VFP state.
+
+The legacy FPA register is represented as three raw 32-bit words, preserving
+its 12-byte storage layout. This does not expose C bitfield member names; code
+that needs the individual legacy FPA fields must decode those words itself.
+
+## Current acceptance boundary
+
+The new CI checks have not yet completed for this branch. Even after they
+pass, they will establish only that the backend and C-facing header layouts
+compile against the selected hard-float target.
+
+Remaining runtime work includes:
+
+1. Implement and validate the AArch32 signal save/restore trampoline. The
+   current signal entry assembly is a stub and must not be described as
+   complete signal support.
+2. Audit the dynamic linker and CRT startup end-to-end against the same
+   AAPCS32 hard-float ABI, including VFP argument attributes and ELF flags.
+3. Verify thread creation, clone return, fork register preservation and TLS
+   activation using the actual production Redox process entry.
+4. Execute C and Rust smoke programs linked against this ARMv7 relibc build
+   under the H3 production boot chain in QEMU TCG.
+5. Run the Relibc TLS fixtures and pthread tests inside that guest, not only
+   on the host or as cross-compilation checks.
+
+No physical Orange Pi acceptance is claimed here. The H3 graphics/DRM and
+HDMI runtime is also a separate workstream from building the Orbital binary.
