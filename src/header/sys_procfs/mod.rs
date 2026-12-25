@@ -4,6 +4,13 @@ use crate::header::arch_aarch64_user::{elf_fpregset_t, elf_gregset_t};
 use crate::header::arch_riscv64_user::{elf_fpregset_t, elf_gregset_t};
 #[cfg(target_arch = "x86_64")]
 use crate::header::arch_x64_user::{elf_fpregset_t, elf_gregset_t};
+
+// AArch32 native process register sets: r0-r15, CPSR and original r0,
+// together with 32 VFP double registers and four VFP control/status words.
+#[cfg(target_arch = "arm")]
+type elf_gregset_t = *mut [c_ulong; 18];
+#[cfg(target_arch = "arm")]
+type elf_fpregset_t = *mut [c_ulong; 68];
 use crate::platform::types::{
     c_char, c_int, c_long, c_short, c_uint, c_ulong, c_void, pid_t, size_t,
 };

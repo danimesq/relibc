@@ -1,5 +1,5 @@
 use redox_rt::proc::FdGuard;
-use syscall::{CallFlags, TimeSpecPair};
+use syscall::{CallFlags, ITimerSpec};
 
 use crate::{
     c_str::CStr,
@@ -202,16 +202,15 @@ impl TimerFd {
     }
 
     pub(crate) fn gettime(fd: i32) -> Result<itimerspec> {
-        let mut pair = TimeSpecPair::default();
+        let mut pair = ITimerSpec::default();
         if redox_rt::sys::sys_call_ro(fd as usize, &mut pair, CallFlags::empty(), &[])?
-            != size_of::<TimeSpecPair>()
+            != size_of::<ITimerSpec>()
         {
             return Err(Errno(EIO));
         }
-        let [interval, value] = pair.into();
         Ok(itimerspec {
-            it_interval: timespec::from(&interval),
-            it_value: timespec::from(&value),
+            it_interval: timespec::from(&pair.it_interval),
+            it_value: timespec::from(&pair.it_value),
         })
     }
 
@@ -233,21 +232,20 @@ impl TimerFd {
             abs_value = timespec::add(&now, &abs_value).ok_or(Errno(EINVAL))?;
         }
 
-        let mut pair = TimeSpecPair::from([
-            syscall::TimeSpec::from(&new_value.it_interval),
-            syscall::TimeSpec::from(&abs_value),
-        ]);
+        let mut pair = ITimerSpec {
+            it_interval: syscall::TimeSpec::from(&new_value.it_interval),
+            it_value: syscall::TimeSpec::from(&abs_value),
+        };
         if redox_rt::sys::sys_call_rw(fd as usize, &mut pair, CallFlags::empty(), &[1])?
-            != size_of::<TimeSpecPair>()
+            != size_of::<ITimerSpec>()
         {
             return Err(Errno(EIO));
         }
 
         if let Some(mut old) = old_value {
-            let [old_interval, old_val] = pair.into();
             old.write(itimerspec {
-                it_interval: timespec::from(&old_interval),
-                it_value: timespec::from(&old_val),
+                it_interval: timespec::from(&pair.it_interval),
+                it_value: timespec::from(&pair.it_value),
             });
         }
         Ok(())

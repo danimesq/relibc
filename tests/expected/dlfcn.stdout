@@ -1,32 +1,58 @@
 --RTLD_LAZY--
 add(22, 33) = 55
+main: main_tls_bss == 0
+main: main_tls_bss after worker == 4
+worker: main_tls_bss == 0 -> 100
+main: main_tls_data == 31
+main: main_tls_data after worker == 32
+worker: main_tls_data == 31 -> 101
 puts from dlopened libc
 --sharedlib.so--
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib.so, print)
 --sharedlib_cpp.so--
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
+main: get_tls_var_dyn == 7
+worker: get_tls_var_dyn == 7
+worker: tls_var_dyn init count == 1 -> 2
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib_cpp.so, print)
 --RTLD_NOW--
 add(22, 33) = 55
+main: main_tls_bss == 0
+main: main_tls_bss after worker == 4
+worker: main_tls_bss == 0 -> 100
+main: main_tls_data == 31
+main: main_tls_data after worker == 32
+worker: main_tls_data == 31 -> 101
 puts from dlopened libc
 --sharedlib.so--
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib.so, print)
 --sharedlib_cpp.so--
 sharedlib: global_var == 42
 sharedlib: tls_var == 21
 sharedlib: tls_var_dyn == 7
+main: get_tls_var_dyn == 7
+worker: get_tls_var_dyn == 7
+worker: tls_var_dyn init count == 1 -> 2
 main: global_var == 42
 main: tls_var == 21
+main: tls_var after worker == 22
+worker: tls_var == 21 -> 99
 main: (sharedlib_cpp.so, print)

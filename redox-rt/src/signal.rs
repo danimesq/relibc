@@ -42,7 +42,8 @@ pub struct SigStack {
     #[cfg(any(
         target_arch = "x86_64",
         target_arch = "aarch64",
-        target_arch = "riscv64"
+        target_arch = "riscv64",
+        target_arch = "arm"
     ))]
     _pad: [usize; 1], // pad from 7*8 to 64
 
@@ -844,7 +845,7 @@ pub fn setup_sighandler(tcb: &RtTcb, first_thread: bool) {
         // equivalent to not using any altstack at all (the default).
         arch.altstack_top = usize::MAX;
         arch.altstack_bottom = 0;
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             arch.pctl = core::ptr::addr_of!(PROC_CONTROL_STRUCT) as usize;
         }
@@ -878,6 +879,21 @@ pub fn setup_sighandler(tcb: &RtTcb, first_thread: bool) {
     let _ = set_sigmask(Some(0), None);
 }
 pub type RtSigarea = RtTcb; // TODO
+/// Return the kernel signal-handler registration for the current architecture.
+///
+/// The AArch32 trampoline is not implemented yet. Keep the kernel registration
+/// empty so fork/clone cannot publish a temporary no-op entry as a real handler.
+#[cfg(target_arch = "arm")]
+pub fn current_setsighandler_struct() -> SetSighandlerData {
+    SetSighandlerData {
+        user_handler: 0,
+        excp_handler: 0,
+        thread_control_addr: 0,
+        proc_control_addr: 0,
+    }
+}
+
+#[cfg(not(target_arch = "arm"))]
 pub fn current_setsighandler_struct() -> SetSighandlerData {
     SetSighandlerData {
         user_handler: sighandler_function(),

@@ -249,6 +249,12 @@ impl VaArg {
         todo_skip!(0, "long double in variadic printf is not supported");
         0u128
     }
+
+    #[cfg(target_arch = "arm")]
+    unsafe fn extract_longdouble(ap: &mut core::ffi::VaList) -> c_longdouble {
+        // AAPCS32 defines long double as IEEE-754 double precision.
+        unsafe { ap.next_arg::<c_double>() }
+    }
     unsafe fn transmute(&self, fmtkind: FmtKind, intkind: IntKind) -> VaArg {
         // At this point, there are conflicting printf arguments. An
         // example of this is:

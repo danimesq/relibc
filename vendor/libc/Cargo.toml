@@ -1,0 +1,19 @@
+[package]
+name = "libc"
+version = "0.2.192"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Raw FFI bindings to platform system libraries."
+build = "build.rs"
+
+[dependencies]
+rustc-std-workspace-core = { version = "1.0.1", optional = true }
+
+[features]
+default = ["std"]
+std = []
+rustc-dep-of-std = ["align", "rustc-std-workspace-core"]
+extra_traits = []
+const-extern-fn = []
+align = []
+use_std = ["std"]

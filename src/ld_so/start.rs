@@ -387,25 +387,32 @@ fn stage2(
         );
         #[cfg(target_os = "redox")]
         {
-            let proc_fd =
-                crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_PROC_FD)
-                    .expect("no proc fd present");
+            #[cfg(feature = "redox_rt_proc")]
+            {
+                let proc_fd =
+                    crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_PROC_FD)
+                        .expect("no proc fd present");
 
-            let ns_fd = crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_NS_FD)
-                .filter(|&fd| fd != usize::MAX)
-                .map(|fd| {
-                    redox_rt::proc::FdGuard::new(fd)
+                let ns_fd =
+                    crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_NS_FD)
+                        .filter(|&fd| fd != usize::MAX)
+                        .map(|fd| {
+                            redox_rt::proc::FdGuard::new(fd)
+                                .to_upper()
+                                .expect("failed to move ns fd to upper table")
+                        });
+
+                redox_rt::initialize(
+                    redox_rt::proc::FdGuard::new(proc_fd)
                         .to_upper()
-                        .expect("failed to move ns fd to upper table")
-                });
+                        .expect("failed to move proc fd to upper table"),
+                    ns_fd,
+                );
+                redox_rt::signal::setup_sighandler(&tcb.os_specific, true);
+            }
 
-            redox_rt::initialize(
-                redox_rt::proc::FdGuard::new(proc_fd)
-                    .to_upper()
-                    .expect("failed to move proc fd to upper table"),
-                ns_fd,
-            );
-            redox_rt::signal::setup_sighandler(&tcb.os_specific, true);
+            #[cfg(not(feature = "redox_rt_proc"))]
+            redox_rt::initialize();
         }
     }
 

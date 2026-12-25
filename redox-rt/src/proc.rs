@@ -9,7 +9,7 @@ use crate::{
 };
 use redox_protocols::protocol::{O_CLOEXEC, ProcCall, ThreadCall};
 
-use alloc::{boxed::Box, vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 
 use goblin::elf::header::ET_DYN;
 //TODO: allow use of either 32-bit or 64-bit programs
@@ -25,8 +25,9 @@ use goblin::elf64::{
 };
 
 use syscall::{
-    CallFlags, GrantDesc, GrantFlags, MAP_FIXED_NOREPLACE, MAP_SHARED, Map, PAGE_SIZE, PROT_EXEC,
-    PROT_READ, PROT_WRITE, SetSighandlerData,
+    CallFlags, EXEC_STACK_HAS_CWD, EXEC_STACK_MAGIC, EXEC_STACK_VERSION, ExecStackAuxv,
+    ExecStackHeader, GrantDesc, GrantFlags, MAP_FIXED_NOREPLACE, MAP_SHARED, Map, PAGE_SIZE,
+    PROT_EXEC, PROT_READ, PROT_WRITE, SetSighandlerData,
     error::*,
     flag::{MapFlags, SEEK_SET},
 };
@@ -45,6 +46,28 @@ pub struct InterpOverride {
     name: Box<[u8]>,
     min_mmap_addr: usize,
     grants_fd: usize,
+}
+/// Append a plain C-ABI structure to the kernel startup request.
+fn append_exec_stack_pod<T>(payload: &mut Vec<u8>, value: &T) {
+    // SAFETY: The caller only passes repr(C) startup ABI structures containing
+    // integer fields, with no references or uninitialized padding.
+    let bytes =
+        unsafe { core::slice::from_raw_parts((value as *const T).cast::<u8>(), size_of::<T>()) };
+    payload.extend_from_slice(bytes);
+}
+
+/// Encode argv/envp as counted, NUL-terminated byte strings.
+fn append_exec_stack_strings(payload: &mut Vec<u8>, strings: &[&[u8]]) -> Result<()> {
+    for value in strings {
+        if value.contains(&0) {
+            return Err(Error::new(EINVAL));
+        }
+        let size = value.len().checked_add(1).ok_or(Error::new(E2BIG))?;
+        payload.try_reserve(size).map_err(|_| Error::new(ENOMEM))?;
+        payload.extend_from_slice(value);
+        payload.push(0);
+    }
+    Ok(())
 }
 
 pub struct ExtraInfo<'a> {
@@ -272,172 +295,175 @@ pub fn fexec_impl(
         }));
     }
 
-    mmap_anon_remote(
-        &grants_fd,
-        0,
-        STACK_TOP - STACK_SIZE,
-        STACK_SIZE,
-        MapFlags::PROT_READ | MapFlags::PROT_WRITE | MapFlags::MAP_FIXED_NOREPLACE,
-    )?;
+    // Build a pointer-free request. The kernel validates and copies all of
+    // this input before switching away from the current address space.
+    let mut argv_blob = Vec::new();
+    append_exec_stack_strings(&mut argv_blob, args)?;
 
-    let mut sp = STACK_TOP;
-    let mut stack_page = Option::<MmapGuard>::None;
+    let mut env_blob = Vec::new();
+    append_exec_stack_strings(&mut env_blob, envs)?;
 
-    let mut push = |word: usize| -> Result<()> {
-        let old_page_no = sp / PAGE_SIZE;
-        sp -= size_of::<usize>();
-        let new_page_no = sp / PAGE_SIZE;
-        let new_page_off = sp % PAGE_SIZE;
-
-        let page = if let Some(ref mut page) = stack_page
-            && old_page_no == new_page_no
-        {
-            page
-        } else if let Some(ref mut stack_page) = stack_page {
-            stack_page.remap(new_page_no * PAGE_SIZE, PROT_READ | PROT_WRITE)?;
-            stack_page
-        } else {
-            let new = MmapGuard::map(
-                &grants_fd,
-                &Map {
-                    offset: new_page_no * PAGE_SIZE,
-                    size: PAGE_SIZE,
-                    flags: PROT_READ | PROT_WRITE,
-                    address: 0, // let kernel decide
-                },
-            )?;
-
-            stack_page.insert(new)
-        };
-
-        unsafe {
-            page.as_mut_ptr_slice()
-                .as_mut_ptr()
-                .add(new_page_off)
-                .cast::<usize>()
-                .write(word);
-        }
-
-        Ok(())
-    };
-
-    push(0)?;
-    push(AT_NULL)?;
-    if let Some(ref r#override) = interp_override {
-        push(r#override.at_entry)?;
-        push(AT_ENTRY)?;
-        push(base_addr)?;
-        push(AT_BASE)?;
-        push(r#override.phdrs_vaddr)?;
-        push(AT_PHDR)?;
-    } else {
-        push(base_addr + header.e_entry as usize)?;
-        push(AT_ENTRY)?;
-        push(phdrs_vaddr)?;
-        push(AT_PHDR)?;
+    let cwd = extrainfo.cwd.unwrap_or(&[]);
+    if cwd.contains(&0) {
+        return Err(Error::new(EINVAL));
     }
-    push(
-        interp_override
+
+    let mut auxv = Vec::new();
+    auxv.try_reserve_exact(20).map_err(|_| Error::new(ENOMEM))?;
+    auxv.push(ExecStackAuxv {
+        key: AT_PAGESZ,
+        value: PAGE_SIZE,
+    });
+    if let Some(ref r#override) = interp_override {
+        auxv.push(ExecStackAuxv {
+            key: AT_ENTRY,
+            value: r#override.at_entry,
+        });
+        auxv.push(ExecStackAuxv {
+            key: AT_BASE,
+            value: base_addr,
+        });
+        auxv.push(ExecStackAuxv {
+            key: AT_PHDR,
+            value: r#override.phdrs_vaddr,
+        });
+    } else {
+        auxv.push(ExecStackAuxv {
+            key: AT_ENTRY,
+            value: base_addr + header.e_entry as usize,
+        });
+        auxv.push(ExecStackAuxv {
+            key: AT_PHDR,
+            value: phdrs_vaddr,
+        });
+    }
+    auxv.push(ExecStackAuxv {
+        key: AT_PHNUM,
+        value: interp_override
             .as_ref()
             .map_or(header.e_phnum as usize, |o| o.at_phnum),
-    )?;
-    push(AT_PHNUM)?;
-    push(
-        interp_override
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_PHENT,
+        value: interp_override
             .as_ref()
             .map_or(header.e_phentsize as usize, |o| o.at_phent),
-    )?;
-    push(AT_PHENT)?;
+    });
 
-    let total_args_envs_auxvpointee_size = args.iter().map(|arg| arg.len() + 1).sum::<usize>()
-        + envs.iter().map(|env| env.len() + 1).sum::<usize>()
-        + extrainfo.cwd.map_or(0, |s| s.len() + 1);
-    let args_envs_size_aligned = total_args_envs_auxvpointee_size.next_multiple_of(PAGE_SIZE);
-    let target_args_env_address = mmap_anon_remote(
-        &grants_fd,
-        0,
-        0,
-        args_envs_size_aligned,
-        MapFlags::PROT_READ | MapFlags::PROT_WRITE,
-    )?;
-    update_min_mmap_addr(target_args_env_address, args_envs_size_aligned);
-
-    let mut offset = 0;
-
-    let mut argc = 0;
-
-    {
-        let mut append = |source_slice: &[u8]| -> Result<usize> {
-            // TODO
-            let address = target_args_env_address + offset;
-
-            if !source_slice.is_empty() {
-                let containing_page = address.div_floor(PAGE_SIZE) * PAGE_SIZE;
-                let displacement = address - containing_page;
-                let size = source_slice.len() + displacement;
-                let aligned_size = size.next_multiple_of(PAGE_SIZE);
-
-                let (_guard, memory) = unsafe {
-                    MmapGuard::map_mut_anywhere(&grants_fd, containing_page, aligned_size)?
-                };
-                memory[displacement..][..source_slice.len()].copy_from_slice(source_slice);
-            }
-
-            offset += source_slice.len() + 1;
-            Ok(address)
-        };
-
-        if let Some(cwd) = extrainfo.cwd {
-            push(append(cwd)?)?;
-            push(AT_REDOX_INITIAL_CWD_PTR)?;
-            push(cwd.len())?;
-            push(AT_REDOX_INITIAL_CWD_LEN)?;
-        }
-
-        #[cfg(target_pointer_width = "32")]
-        {
-            push((extrainfo.sigignmask >> 32) as usize)?;
-            push(AT_REDOX_INHERITED_SIGIGNMASK_HI)?;
-        }
-        push(extrainfo.sigignmask as usize)?;
-        push(AT_REDOX_INHERITED_SIGIGNMASK)?;
-        #[cfg(target_pointer_width = "32")]
-        {
-            push((extrainfo.sigprocmask >> 32) as usize)?;
-            push(AT_REDOX_INHERITED_SIGPROCMASK_HI)?;
-        }
-        push(extrainfo.sigprocmask as usize)?;
-        push(AT_REDOX_INHERITED_SIGPROCMASK)?;
-
-        push(extrainfo.umask as usize)?;
-        push(AT_REDOX_UMASK)?;
-
-        push(extrainfo.thr_fd)?;
-        push(AT_REDOX_THR_FD)?;
-        push(extrainfo.proc_fd)?;
-        push(AT_REDOX_PROC_FD)?;
-        push(extrainfo.ns_fd.unwrap_or(usize::MAX))?;
-        push(AT_REDOX_NS_FD)?;
-        push(extrainfo.cwd_fd.unwrap_or(usize::MAX))?;
-        push(AT_REDOX_CWD_FD)?;
-        push(extrainfo.filetable_fd.unwrap_or(usize::MAX))?;
-        push(AT_REDOX_FILETABLE_FD)?;
-
-        push(0)?;
-
-        for env in envs.iter().rev() {
-            push(append(env)?)?;
-        }
-
-        push(0)?;
-
-        for arg in args.iter().rev() {
-            push(append(arg)?)?;
-            argc += 1;
-        }
+    if extrainfo.cwd.is_some() {
+        // The kernel replaces the pointer placeholder with the final address
+        // of the copied cwd string in the new stack.
+        auxv.push(ExecStackAuxv {
+            key: AT_REDOX_INITIAL_CWD_PTR,
+            value: 0,
+        });
+        auxv.push(ExecStackAuxv {
+            key: AT_REDOX_INITIAL_CWD_LEN,
+            value: cwd.len(),
+        });
     }
 
-    push(argc)?;
+    #[cfg(target_pointer_width = "32")]
+    {
+        auxv.push(ExecStackAuxv {
+            key: AT_REDOX_INHERITED_SIGIGNMASK_HI,
+            value: (extrainfo.sigignmask >> 32) as usize,
+        });
+    }
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_INHERITED_SIGIGNMASK,
+        value: extrainfo.sigignmask as usize,
+    });
+    #[cfg(target_pointer_width = "32")]
+    {
+        auxv.push(ExecStackAuxv {
+            key: AT_REDOX_INHERITED_SIGPROCMASK_HI,
+            value: (extrainfo.sigprocmask >> 32) as usize,
+        });
+    }
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_INHERITED_SIGPROCMASK,
+        value: extrainfo.sigprocmask as usize,
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_UMASK,
+        value: extrainfo.umask as usize,
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_THR_FD,
+        value: extrainfo.thr_fd,
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_PROC_FD,
+        value: extrainfo.proc_fd,
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_NS_FD,
+        value: extrainfo.ns_fd.unwrap_or(usize::MAX),
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_CWD_FD,
+        value: extrainfo.cwd_fd.unwrap_or(usize::MAX),
+    });
+    auxv.push(ExecStackAuxv {
+        key: AT_REDOX_FILETABLE_FD,
+        value: extrainfo.filetable_fd.unwrap_or(usize::MAX),
+    });
+
+    let header = ExecStackHeader {
+        magic: EXEC_STACK_MAGIC,
+        version: EXEC_STACK_VERSION,
+        flags: if extrainfo.cwd.is_some() {
+            EXEC_STACK_HAS_CWD
+        } else {
+            0
+        },
+        reserved: 0,
+        addrspace_fd: grants_fd.as_raw_fd(),
+        entry: base_addr + header.e_entry as usize,
+        stack_top: STACK_TOP,
+        stack_size: STACK_SIZE,
+        argc: args.len(),
+        argv_size: argv_blob.len(),
+        envc: envs.len(),
+        env_size: env_blob.len(),
+        auxc: auxv.len(),
+        cwd_size: if extrainfo.cwd.is_some() {
+            cwd.len()
+        } else {
+            0
+        },
+    };
+
+    let request_size = size_of::<ExecStackHeader>()
+        .checked_add(
+            auxv.len()
+                .checked_mul(size_of::<ExecStackAuxv>())
+                .ok_or(Error::new(E2BIG))?,
+        )
+        .and_then(|size| size.checked_add(argv_blob.len()))
+        .and_then(|size| size.checked_add(env_blob.len()))
+        .and_then(|size| {
+            size.checked_add(if extrainfo.cwd.is_some() {
+                cwd.len()
+            } else {
+                0
+            })
+        })
+        .ok_or(Error::new(E2BIG))?;
+    let mut startup_request = Vec::new();
+    startup_request
+        .try_reserve_exact(request_size)
+        .map_err(|_| Error::new(ENOMEM))?;
+    append_exec_stack_pod(&mut startup_request, &header);
+    for entry in &auxv {
+        append_exec_stack_pod(&mut startup_request, entry);
+    }
+    startup_request.extend_from_slice(&argv_blob);
+    startup_request.extend_from_slice(&env_blob);
+    if extrainfo.cwd.is_some() {
+        startup_request.extend_from_slice(cwd);
+    }
 
     if let Ok(sighandler_fd) = thread_fd.dup_into_upper(b"sighandler") {
         let _ = sighandler_fd.write(&SetSighandlerData {
@@ -475,13 +501,8 @@ pub fn fexec_impl(
         let _ = mmap_min_fd.write(&usize::to_ne_bytes(min_mmap_addr));
     }
 
-    let addrspace_selection_fd = thread_fd.dup_into_upper(b"current-addrspace")?;
-
-    let _ = addrspace_selection_fd.write(&create_set_addr_space_buf(
-        grants_fd.as_raw_fd(),
-        base_addr + header.e_entry as usize,
-        sp,
-    ));
+    let addrspace_selection_fd = thread_fd.dup_into_upper(b"current-addrspace-exec")?;
+    addrspace_selection_fd.write(&startup_request)?;
 
     // Close all O_CLOEXEC file descriptors. TODO: close_range?
     if extrainfo.same_process {
@@ -1022,8 +1043,10 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
             let scratchpad_ptr: *const ForkScratchpad = &raw const scratchpad;
             scratchpad_ptr as usize
         };
-        #[cfg(target_arch = "x86")]
+        #[cfg(any(target_arch = "x86", target_arch = "arm"))]
         unsafe {
+            // AArch32 has no extra argument in the ProcScheme address-space
+            // handoff. Keep the child scratchpad in the reserved stack area.
             let scratchpad_ptr = initial_rsp.cast::<ForkScratchpad>();
             scratchpad_ptr.write(scratchpad);
         }
@@ -1105,7 +1128,7 @@ pub fn fork_inner(initial_rsp: *mut usize, args: &ForkArgs) -> Result<usize> {
                 initial_rsp as usize,
                 arg1,
             );
-            #[cfg(target_arch = "x86")]
+            #[cfg(any(target_arch = "x86", target_arch = "arm"))]
             let buf = create_set_addr_space_buf(
                 new_addr_space_fd.as_raw_fd(),
                 __relibc_internal_fork_ret as *const () as usize,

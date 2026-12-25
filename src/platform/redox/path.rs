@@ -152,10 +152,29 @@ pub fn to_cwd_path(path: &str) -> Result<CwdPath> {
     ArrayString::from_str(path).or(Err(Error::new(ENAMETOOLONG)))
 }
 
+fn validate_cwd_fd(fd: &FdGuardUpper) -> Result<()> {
+    let mut stat = Stat::default();
+    fd.fstat(&mut stat)?;
+    if (stat.st_mode & MODE_TYPE) != MODE_DIR {
+        return Err(Error::new(ENOTDIR));
+    }
+    Ok(())
+}
+
+/// Open and verify a directory before publishing it as an inherited CWD
+/// capability. O_DIRECTORY asks the owning scheme to enforce directory type;
+/// fstat independently verifies the object returned by that scheme.
+pub fn open_dir_into_upper(path: &str) -> Result<FdGuardUpper> {
+    let fd = FdGuard::open_into_upper(path, O_STAT | O_DIRECTORY)?;
+    validate_cwd_fd(&fd)?;
+    Ok(fd)
+}
+
 pub fn set_cwd_manual(path: CwdPath, fd: FdGuardUpper) -> Result<()> {
     let Some(redox) = RedoxPath::from_absolute(path.to_string()) else {
         return Err(Error::new(EBADF));
     };
+    validate_cwd_fd(&fd)?;
     let _siglock = tmp_disable_signals();
     *CWD.write() = Some(Cwd { path, redox, fd });
     Ok(())

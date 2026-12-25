@@ -152,8 +152,11 @@ pub type timer_t = *mut c_void;
 /// The `long double` type in C.
 #[cfg(target_pointer_width = "64")]
 pub type c_longdouble = u128;
-/// The `long double` type in C.
-#[cfg(target_pointer_width = "32")]
+/// AAPCS32 uses the IEEE-754 double-precision format for `long double`.
+#[cfg(target_arch = "arm")]
+pub type c_longdouble = c_double;
+/// The `long double` type in C on the remaining 32-bit targets.
+#[cfg(all(target_pointer_width = "32", not(target_arch = "arm")))]
 pub type c_longdouble = [u32; 3];
 
 pub use crate::header::bits_pthread::*;

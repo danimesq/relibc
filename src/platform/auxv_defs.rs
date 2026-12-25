@@ -61,3 +61,11 @@ pub const AT_REDOX_CWD_FD: usize = 44;
 
 #[cfg(target_os = "redox")]
 pub const AT_REDOX_FILETABLE_FD: usize = 45;
+
+/// Address of the read-only kernel-scheme metadata page (bootstrap only).
+#[cfg(target_os = "redox")]
+pub const AT_REDOX_KERNEL_METADATA: usize = 46;
+
+/// File descriptor for creating user schemes from the bootstrap process.
+#[cfg(target_os = "redox")]
+pub const AT_REDOX_SCHEME_CREATE: usize = 47;
