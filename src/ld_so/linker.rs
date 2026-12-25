@@ -6,7 +6,7 @@ use alloc::{
     vec::Vec,
 };
 use object::elf;
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use object::{
     NativeEndian,
     read::elf::{Rela as _, Sym},
@@ -34,11 +34,13 @@ use crate::{
 #[cfg(target_os = "redox")]
 use crate::platform::{Pal, Sys};
 
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use crate::{ld_so::dso::resolve_sym, platform::types::c_uint};
 
-#[cfg(not(target_arch = "x86"))]
+#[cfg(target_pointer_width = "64")]
 use super::dso::Rela;
+#[cfg(target_arch = "arm")]
+use super::tls_layout::arm_static_tls_dtv_entry;
 use super::{
     debug::{_dl_debug_state, _r_debug, RTLDState},
     dso::{DSO, ProgramHeader},
@@ -680,16 +682,29 @@ impl Linker {
 
                     let dtv_idx = obj.tls_module_id - 1;
 
-                    if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
-                        // Below the TP
+                    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                    {
+                        // Below the TP.
                         tcb.dtv_mut()[dtv_idx] = tcb.tls_end.sub(obj.tls_offset);
-                    } else {
-                        // FIMXE(andypython): Make it above the TP
-                        //
-                        // tcb.dtv_mut().unwrap()[obj.tls_module_id - 1] =
-                        //     tcb_ptr.add(1).cast::<u8>().add(obj.tls_offset);
-                        //
-                        // FIXME(andypython): https://gitlab.redox-os.org/redox-os/relibc/-/merge_requests/570#note_35788
+                    }
+
+                    #[cfg(target_arch = "arm")]
+                    {
+                        // AArch32 Variant I uses the TCB allocation base as TP.
+                        // DSO::tls_offset already includes the TCB page, so add
+                        // it to TP directly rather than adding it to tls_start.
+                        let tp = tcb.generic.tcb_ptr.cast::<u8>();
+                        tcb.dtv_mut()[dtv_idx] = arm_static_tls_dtv_entry(tp, obj.tls_offset);
+                    }
+
+                    #[cfg(not(any(
+                        target_arch = "x86",
+                        target_arch = "x86_64",
+                        target_arch = "arm"
+                    )))]
+                    {
+                        // These architectures place the static TLS block relative
+                        // to tls_start rather than the AArch32 TCB-base TP.
                         let tls_start = tcb.tls_end.sub(tcb.tls_len);
                         tcb.dtv_mut()[dtv_idx] = tls_start.add(obj.tls_offset);
                     }

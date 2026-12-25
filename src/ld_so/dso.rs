@@ -10,12 +10,15 @@ use object::{
     },
 };
 
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+#[cfg(not(target_arch = "arm"))]
+use super::linker::__plt_resolve_trampoline;
+#[cfg(any(target_arch = "aarch64", target_arch = "arm", target_arch = "x86_64"))]
 use super::tcb::Tcb;
 use super::{
     debug::_r_debug,
-    linker::{__plt_resolve_trampoline, GLOBAL_SCOPE, Resolve, Scope, Symbol},
+    linker::{GLOBAL_SCOPE, Resolve, Scope, Symbol},
     tcb::Master,
+    tls_layout::arm_tls_offset_from_tp,
 };
 use crate::{
     c_str::CStr,
@@ -251,11 +254,32 @@ pub enum RelocationKind {
     TLSDESC,
     TPOFF,
     TPOFFELF,
+    TPOFF_ARM,
     NONE,
     UNKNOWN(u32),
 }
 
 impl RelocationKind {
+    #[cfg(target_arch = "arm")]
+    pub fn new(kind: u32) -> Self {
+        // Values from AAELF32. Do not use R_* constants for another ABI here.
+        match kind {
+            0 => Self::NONE,             // R_ARM_NONE
+            2 => Self::SYMBOLIC,         // R_ARM_ABS32
+            3 => Self::OFFSET,           // R_ARM_REL32
+            13 => Self::TLSDESC,         // R_ARM_TLS_DESC
+            17 => Self::DTPMOD,          // R_ARM_TLS_DTPMOD32
+            18 | 106 => Self::DTPOFF,    // R_ARM_TLS_DTPOFF32 / R_ARM_TLS_LDO32
+            19 | 108 => Self::TPOFF_ARM, // R_ARM_TLS_TPOFF32 / R_ARM_TLS_LE32
+            20 => Self::COPY,            // R_ARM_COPY
+            21 => Self::GOT,             // R_ARM_GLOB_DAT
+            22 => Self::PLT,             // R_ARM_JUMP_SLOT
+            23 => Self::RELATIVE,        // R_ARM_RELATIVE
+            160 => Self::IRELATIVE,      // R_ARM_IRELATIVE
+            _ => Self::UNKNOWN(kind),
+        }
+    }
+
     #[cfg(target_arch = "aarch64")]
     pub fn new(kind: u32) -> Self {
         //WARNING: Only use R_AARCH64_* constants here!
@@ -450,7 +474,12 @@ impl DSO {
             name: String::from("libc.so.6"),
             path_c: CString::from_str(path).unwrap(),
             id,
-            tls_offset: tcb_master.offset,
+            tls_offset: if cfg!(target_arch = "arm") {
+                // TP is the start of the TCB; TLS follows the TCB page.
+                arm_tls_offset_from_tp(Sys::getpagesize(), tls_offset)
+            } else {
+                tcb_master.offset
+            },
             tls_module_id,
             link,
             mmap_symbols,
@@ -502,7 +531,14 @@ impl DSO {
         }
         .to_string();
         let tls_offset = match tcb_master {
-            Some(ref master) => master.offset,
+            Some(ref master) => {
+                if cfg!(target_arch = "arm") {
+                    // AArch32 Variant I addresses TLS above the TCB.
+                    arm_tls_offset_from_tp(Sys::getpagesize(), tls_offset)
+                } else {
+                    master.offset
+                }
+            }
             _ => 0,
         };
         let entry_point = if is_pie_enabled(&elf) {
@@ -1181,7 +1217,7 @@ impl DSO {
         let strtab_offset = strtab_offset.expect("DT_STRTAB must be present");
         let strtab_size = strtab_size.expect("DT_STRSZ must be present");
 
-        #[cfg(target_arch = "x86")]
+        #[cfg(any(target_arch = "x86", target_arch = "arm"))]
         let dynstrtab = StringTable::new(
             unsafe {
                 slice::from_raw_parts(
@@ -1192,7 +1228,7 @@ impl DSO {
             0,
             u64::from(strtab_size),
         );
-        #[cfg(not(target_arch = "x86"))]
+        #[cfg(not(any(target_arch = "x86", target_arch = "arm")))]
         let dynstrtab = StringTable::new(
             unsafe {
                 slice::from_raw_parts(
@@ -1297,18 +1333,31 @@ impl DSO {
             (0, self.tls_module_id, self.tls_offset)
         };
 
-        let resolver = unsafe { &mut *ptr };
-        let descriptor = unsafe { &mut *ptr.add(1) };
+        // AArch32 stores the argument before the resolver in TLSDESC.
+        let (resolver, descriptor) = if cfg!(target_arch = "arm") {
+            (unsafe { &mut *ptr.add(1) }, unsafe { &mut *ptr })
+        } else {
+            (unsafe { &mut *ptr }, unsafe { &mut *ptr.add(1) })
+        };
+        let addend = reloc.addend.unwrap_or_else(|| unsafe {
+            if cfg!(target_arch = "arm") {
+                *ptr
+            } else {
+                *ptr.add(1)
+            }
+        });
 
         if self.dlopened {
-            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm")))]
             {
-                unimplemented!("`TLSDESC` relocations are not yet implemented for riscv64 and x86");
+                unimplemented!(
+                    "`TLSDESC` relocations are not yet implemented for this architecture"
+                );
             }
 
             let mut tls_index = crate::header::dl_tls::dl_tls_index {
                 ti_module: tls_module_id,
-                ti_offset: reloc.addend.unwrap_or_default(),
+                ti_offset: addend,
             };
 
             // Ensure the DTV entry is initialised.
@@ -1317,11 +1366,11 @@ impl DSO {
             *resolver = __tlsdesc_dynamic as *const () as usize;
             *descriptor = Box::into_raw(Box::new(TlsDescriptor {
                 module_id: tls_module_id - 1,
-                addend: sym + reloc.addend.unwrap_or_default(),
+                addend: sym + addend,
             })) as usize;
         } else {
             *resolver = __tlsdesc_static as *const () as usize;
-            *descriptor = sym + tls_offset + reloc.addend.unwrap_or_default();
+            *descriptor = sym + tls_offset + addend;
         }
     }
 
@@ -1397,7 +1446,7 @@ impl DSO {
             RelocationKind::OFFSET => set_usize((s + a).wrapping_sub(p)),
             RelocationKind::RELATIVE => set_usize(self.base as usize + a),
             RelocationKind::SYMBOLIC => set_usize(s + a),
-            RelocationKind::TPOFF | RelocationKind::TPOFFELF => {
+            RelocationKind::TPOFF | RelocationKind::TPOFFELF | RelocationKind::TPOFF_ARM => {
                 assert!(
                     !tls_obj.dlopened,
                     "The {{local/initial}}-exec access model is used for symbol '{}' in '{}', which requires a static TLS block. However, the definition in '{}' resides in the dynamic TLS block because the object was loaded via dlopen(2).",
@@ -1412,11 +1461,14 @@ impl DSO {
                     0
                 };
 
-                set_usize(if reloc.kind == RelocationKind::TPOFF {
-                    (a + b).wrapping_sub(tls_obj.tls_offset)
-                } else {
-                    tls_obj.tls_offset.wrapping_sub(a + b)
-                })
+                let value = match reloc.kind {
+                    RelocationKind::TPOFF => (a + b).wrapping_sub(tls_obj.tls_offset),
+                    RelocationKind::TPOFFELF => tls_obj.tls_offset.wrapping_sub(a + b),
+                    // AArch32 uses TLS Variant I: the static TLS block follows the TCB.
+                    RelocationKind::TPOFF_ARM => tls_obj.tls_offset + b + a,
+                    _ => unreachable!(),
+                };
+                set_usize(value)
             }
             RelocationKind::IRELATIVE => unsafe {
                 let f: unsafe extern "C" fn() -> usize =
@@ -1450,6 +1502,14 @@ impl DSO {
     }
 
     pub fn lazy_relocate(&self, global_scope: &Scope, resolve: Resolve) -> object::Result<()> {
+        // AArch32 currently has no lazy PLT trampoline. Resolve eagerly even
+        // when the caller requests RTLD_LAZY, which is a permitted stronger guarantee.
+        let resolve = if cfg!(target_arch = "arm") {
+            Resolve::Now
+        } else {
+            resolve
+        };
+
         if resolve == Resolve::Now && self.is_resolved_now.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -1467,6 +1527,7 @@ impl DSO {
 
         unsafe {
             got.add(1).write(core::ptr::addr_of!(*self) as usize);
+            #[cfg(not(target_arch = "arm"))]
             got.add(2)
                 .write(__plt_resolve_trampoline as *const () as usize);
         }
@@ -1689,9 +1750,49 @@ unsafe extern "C" fn __tlsdesc_static() {
     core::arch::naked_asm!("ld a0, 8(a0)", "ret");
 }
 
+// AArch32 TLSDESC passes the argument in r0 and returns the TP-relative
+// offset in r0. The static resolver leaves that argument unchanged.
+#[cfg(target_arch = "arm")]
+#[unsafe(naked)]
+unsafe extern "C" fn __tlsdesc_static() {
+    core::arch::naked_asm!("bx lr");
+}
+
 unsafe extern "C" {
     fn __tlsdesc_dynamic();
 }
+
+#[cfg(target_arch = "arm")]
+unsafe extern "C" fn __tlsdesc_dynamic_resolver(argument: *const TlsDescriptor) -> usize {
+    let descriptor = unsafe { &*argument };
+    let mut index = crate::header::dl_tls::dl_tls_index {
+        ti_module: descriptor.module_id + 1,
+        ti_offset: descriptor.addend,
+    };
+    let address = unsafe { __tls_get_addr(&raw mut index) } as usize;
+    let tcb = unsafe { Tcb::current() }.expect("AArch32 TLSDESC requires an active TCB");
+    address.wrapping_sub(tcb.generic.tcb_ptr as usize)
+}
+
+// The AArch32 TLSDESC resolver ABI returns a TP-relative offset in r0 and
+// preserves every other general-purpose and VFP register.
+#[cfg(target_arch = "arm")]
+core::arch::global_asm!(
+    ".syntax unified",
+    ".global __tlsdesc_dynamic",
+    ".hidden __tlsdesc_dynamic",
+    "__tlsdesc_dynamic:",
+    "push {{r1-r12, lr}}",
+    "sub sp, sp, #4",
+    ".fpu vfpv3-d16",
+    "vpush {{d0-d7}}",
+    "bl {resolver}",
+    "vpop {{d0-d7}}",
+    "add sp, sp, #4",
+    "pop {{r1-r12, lr}}",
+    "bx lr",
+    resolver = sym __tlsdesc_dynamic_resolver,
+);
 
 #[cfg(target_arch = "x86_64")]
 core::arch::global_asm!(

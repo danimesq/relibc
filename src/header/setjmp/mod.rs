@@ -2,6 +2,7 @@
 //!
 //! See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/setjmp.h.html>.
 
+#[cfg(any(target_arch = "aarch64", target_arch = "arm", target_arch = "x86", target_arch = "x86_64", target_arch = "riscv64"))]
 use core::arch::global_asm;
 
 use crate::platform::types::{c_int, c_ulonglong};
@@ -25,6 +26,12 @@ platform_specific! {
     "x86_64","x86_64","s";
     "riscv64", "riscv64", "S";
 }
+
+// Reuse the existing AArch32 non-local jump implementation.
+#[cfg(target_arch = "arm")]
+global_asm!(include_str!("impl/arm/setjmp.s"));
+#[cfg(target_arch = "arm")]
+global_asm!(include_str!("impl/arm/longjmp.s"));
 
 //Each platform has different sizes for sigjmp_buf, currently only x86_64 is supported
 unsafe extern "C" {

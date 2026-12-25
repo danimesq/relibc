@@ -1,0 +1,158 @@
+name: AArch32 Redox runtime cross-check
+
+on:
+  push:
+    branches:
+      - armv7/redox-rt-process-startup-20261221
+    paths:
+      - "redox-rt/**"
+      - "generic-rt/**"
+      - "src/start.rs"
+      - "src/ld_so/**"
+      - "tests/**"
+      - "docs/ARMV7-TLS-VALIDATION.md"
+      - "scripts/armv7-redox-target-spec.sh"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-redox-rt.yml"
+  pull_request:
+    paths:
+      - "redox-rt/**"
+      - "generic-rt/**"
+      - "src/start.rs"
+      - "src/ld_so/**"
+      - "tests/**"
+      - "docs/ARMV7-TLS-VALIDATION.md"
+      - "scripts/armv7-redox-target-spec.sh"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/armv7-redox-rt.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tls-fixture-control:
+    name: Verify TLS fixtures on the host runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the static TLS fixture
+        run: |
+          set -euo pipefail
+          build_dir="$(mktemp -d)"
+          trap 'rm -rf "$build_dir"' EXIT
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -pthread \
+            tests/tls.c -o "$build_dir/tls"
+          "$build_dir/tls" > "$build_dir/tls.stdout"
+          diff -u tests/expected/bins_dynamic/tls.stdout "$build_dir/tls.stdout"
+      - name: Build and run the dynamic TLS fixture
+        run: |
+          set -euo pipefail
+          build_dir="$(mktemp -d)"
+          trap 'rm -rf "$build_dir"' EXIT
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -fPIC -shared -pthread \
+            tests/sharedlib.c -o "$build_dir/sharedlib.so"
+          c++ -D_GNU_SOURCE -std=c++17 -Wall -Wextra -Werror -fPIC -shared -pthread \
+            tests/sharedlib.cpp -o "$build_dir/sharedlib_cpp.so"
+          cc -D_GNU_SOURCE -std=gnu17 -Wall -Wextra -Werror -rdynamic -pthread \
+            tests/dlfcn.c -ldl -o "$build_dir/dlfcn"
+          LD_LIBRARY_PATH="$build_dir" "$build_dir/dlfcn" > "$build_dir/dlfcn.stdout"
+          diff -u tests/expected/dlfcn.stdout "$build_dir/dlfcn.stdout"
+
+  armv7-tls-layout:
+    name: Run AArch32 TLS layout regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install nightly-2026-05-24 --profile minimal
+      - name: Run AArch32 Variant I static TLS layout regression
+        run: |
+          rustc +nightly-2026-05-24 --edition 2024 --test src/ld_so/tls_layout.rs -o /tmp/armv7-tls-layout-tests
+          /tmp/armv7-tls-layout-tests
+      - name: Check non-ARM Relibc cfg paths
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --no-default-features \
+            --lib
+
+  redox-rt-armv7:
+    name: Check redox-rt for AArch32
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install pinned Rust components
+        run: rustup component add rust-src rustfmt --toolchain nightly-2026-05-24
+      - name: Cross-check the runtime architecture backend with Redox cfg
+        env:
+          RUSTFLAGS: -Aexplicit_builtin_cfgs_in_flags --cfg target_os="redox"
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path redox-rt/Cargo.toml \
+            --target armv7a-none-eabi \
+            --features proc \
+            -Z build-std=core,alloc
+      - name: Install the AArch32 C cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-arm-none-eabi jq
+      - name: Generate the experimental AArch32 Redox target spec
+        run: bash scripts/armv7-redox-target-spec.sh
+      - name: Check the production Relibc startup for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -mfloat-abi=soft
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path Cargo.toml \
+            --target target/armv7-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Build the production Relibc static library for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -mfloat-abi=soft
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --release \
+            --package relibc \
+            --lib \
+            --manifest-path Cargo.toml \
+            --target target/armv7-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+          test -s target/armv7-redox/release/librelibc.a
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/dso.rs \
+            src/ld_so/linker.rs \
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs

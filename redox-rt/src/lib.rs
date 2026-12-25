@@ -71,6 +71,28 @@ pub type Tcb = GenericTcb<RtTcb>;
 pub static TLS_ACTIVATED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
+/// OS and architecture specific code to activate TLS - Redox ARMv7-A/AArch32.
+#[allow(unsafe_op_in_unsafe_fn)]
+#[cfg(target_arch = "arm")]
+pub unsafe fn tcb_activate(tcb: &RtTcb, _tls_end: usize, _tls_len: usize) {
+    let file = tcb
+        .thread_fd()
+        .dup_into_upper(b"regs/env")
+        .expect("failed to open handle for AArch32 thread registers");
+
+    let mut env = syscall::EnvRegisters::default();
+    file.read(&mut env)
+        .expect("failed to read AArch32 thread pointer");
+
+    // RtTcb is embedded in GenericTcb. Recover the allocation base using the
+    // actual layout rather than assuming a fixed offset.
+    env.tp = (tcb as *const RtTcb as usize) - core::mem::offset_of!(Tcb, os_specific);
+
+    file.write(&env)
+        .expect("failed to activate AArch32 thread pointer");
+    TLS_ACTIVATED.store(true, core::sync::atomic::Ordering::Relaxed);
+}
+
 /// OS and architecture specific code to activate TLS - Redox aarch64
 #[allow(unsafe_op_in_unsafe_fn)]
 #[cfg(target_arch = "aarch64")]

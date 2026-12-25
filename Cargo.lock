@@ -267,9 +267,7 @@ version = "0.1.0"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+version = "0.2.192"
 
 [[package]]
 name = "libm"
@@ -517,7 +515,7 @@ dependencies = [
 [[package]]
 name = "redox_syscall"
 version = "0.10.0"
-source = "git+https://gitlab.redox-os.org/redox-os/kernel/#158bc616967e391fb026dc4b2390382b20b7f374"
+source = "git+https://github.com/danimesq/kernel?rev=d9bf00e86ea26694521ba105ab8162dc62a2ebcd#d9bf00e86ea26694521ba105ab8162dc62a2ebcd"
 dependencies = [
  "bitflags",
 ]

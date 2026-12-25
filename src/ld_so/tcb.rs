@@ -167,6 +167,14 @@ impl Tcb {
                 let range = if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
                     // x86{_64} TLS layout is backwards
                     self.tls_len - master.offset..self.tls_len - master.offset + master.image_size
+                } else if cfg!(target_arch = "arm") {
+                    // Variant I: each module starts where the previous module ended.
+                    let start = masters[..master_idx]
+                        .iter()
+                        .rev()
+                        .find(|previous| !previous.dlopened)
+                        .map_or(0, |previous| previous.offset);
+                    start..start + master.image_size
                 } else if cfg!(target_arch = "aarch64") {
                     // AArch64 p_vaddr is ignored for first master, this is experimentally determined
                     let start = if master_idx == 0 { 0 } else { master.offset };
@@ -243,6 +251,13 @@ impl Tcb {
                     let offset = if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
                         // x86{_64} TLS layout is backwards
                         self.tls_len - master.offset
+                    } else if cfg!(target_arch = "arm") {
+                        // Variant I: DTV entries point to the start of each TLS module.
+                        masters[..i]
+                            .iter()
+                            .rev()
+                            .find(|previous| !previous.dlopened)
+                            .map_or(0, |previous| previous.offset)
                     } else if cfg!(target_arch = "aarch64") {
                         // AArch64 p_vaddr is ignored for first master
                         if i == 0 { 0 } else { master.offset }
@@ -345,9 +360,21 @@ impl Tcb {
         size: usize,
     ) -> Result<(&'static mut [u8], &'static mut [u8], &'static mut [u8]), DlError> {
         let page_size = Sys::getpagesize();
-        let abi_tls_tcb = unsafe { Self::map(page_size + size + page_size)? };
-        let (abi, tls_tcb) = abi_tls_tcb.split_at_mut(page_size);
-        let (tls, tcb) = tls_tcb.split_at_mut(size);
+        #[cfg(target_arch = "arm")]
+        let (abi, tls, tcb) = {
+            // AArch32 uses TLS Variant I: TCB first, then the static TLS blocks.
+            let tcb_tls_abi = unsafe { Self::map(page_size + size + page_size)? };
+            let (tcb, tls_abi) = tcb_tls_abi.split_at_mut(page_size);
+            let (tls, abi) = tls_abi.split_at_mut(size);
+            (abi, tls, tcb)
+        };
+        #[cfg(not(target_arch = "arm"))]
+        let (abi, tls, tcb) = {
+            let abi_tls_tcb = unsafe { Self::map(page_size + size + page_size)? };
+            let (abi, tls_tcb) = abi_tls_tcb.split_at_mut(page_size);
+            let (tls, tcb) = tls_tcb.split_at_mut(size);
+            (abi, tls, tcb)
+        };
         Ok((abi, tls, tcb))
     }
 

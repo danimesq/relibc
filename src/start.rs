@@ -210,7 +210,10 @@ pub unsafe extern "C" fn relibc_start_v1(
     }
 
     let is_dynamically_linked = if let Some(tcb) = unsafe { ld_so::tcb::Tcb::current() } {
-        #[cfg(target_os = "redox")]
+        // AArch32 startup is enabled independently of the signal trampoline.
+        // Do not register the temporary ARM signal entry until it can save and
+        // restore a complete AArch32 user register frame.
+        #[cfg(all(target_os = "redox", not(target_arch = "arm")))]
         redox_rt::signal::setup_sighandler(&tcb.os_specific, true);
 
         !tcb.linker_ptr.is_null()

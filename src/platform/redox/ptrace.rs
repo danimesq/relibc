@@ -279,6 +279,17 @@ fn inner_ptrace(
     unimplemented!("inner_ptrace not implemented on riscv64");
 }
 
+#[cfg(target_arch = "arm")]
+#[expect(unused_variables, reason = "AArch32 ptrace register translation is not implemented yet")]
+fn inner_ptrace(
+    request: c_int,
+    pid: pid_t,
+    addr: *mut c_void,
+    data: *mut c_void,
+) -> io::Result<c_int> {
+    unimplemented!("inner_ptrace not implemented on AArch32");
+}
+
 impl PalPtrace for Sys {
     #[allow(unused_unsafe)] // keeping inner unsafe fails x86_64, removing fails riscv cross-build
     unsafe fn ptrace(

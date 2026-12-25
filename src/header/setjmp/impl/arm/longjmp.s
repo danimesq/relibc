@@ -8,8 +8,8 @@ longjmp:
 	mov ip,r0
 	movs r0,r1
 	moveq r0,#1
-	ldmia ip!, {v1,v2,v3,v4,v5,v6,sl,fp}
-	ldmia ip!, {r2,lr}
+	ldmia ip!, {{v1,v2,v3,v4,v5,v6,sl,fp}}
+	ldmia ip!, {{r2,lr}}
 	mov sp,r2
 
 	adr r1,1f
@@ -24,7 +24,7 @@ longjmp:
 2:	tst r1,#0x40
 	beq 2f
 	.fpu vfp
-	vldmia ip!, {d8-d15}
+	vldmia ip!, {{d8-d15}}
 	.fpu softvfp
 	.eabi_attribute 10, 0
 	.eabi_attribute 27, 0

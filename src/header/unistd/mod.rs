@@ -1403,10 +1403,11 @@ pub unsafe extern "C" fn unlinkat(fd: c_int, path: *const c_char, flags: c_int) 
 #[expect(deprecated)]
 #[unsafe(no_mangle)]
 pub extern "C" fn usleep(useconds: useconds_t) -> c_int {
-    #[cfg(not(target_arch = "x86"))]
+    #[cfg(not(any(target_arch = "x86", target_arch = "arm")))]
     let tv_nsec = c_long::from((useconds % 1_000_000) * 1000);
-    #[cfg(target_arch = "x86")]
-    let tv_nsec = ((useconds % 1_000_000) * 1000) as c_long;
+    #[cfg(any(target_arch = "x86", target_arch = "arm"))]
+    let tv_nsec = c_long::try_from((useconds % 1_000_000) * 1000)
+        .expect("subsecond nanoseconds fit in a 32-bit c_long");
     let rqtp = timespec {
         tv_sec: time_t::from(useconds / 1_000_000),
         tv_nsec,

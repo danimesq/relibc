@@ -21,6 +21,23 @@ pub struct GenericTcb<Os> {
     pub os_specific: Os,
 }
 impl<Os> GenericTcb<Os> {
+    /// Architecture specific code to read a usize from the TCB - ARMv7-A/AArch32.
+    ///
+    /// Redox stores the GenericTcb address in TPIDRURW.
+    #[inline(always)]
+    #[cfg(target_arch = "arm")]
+    pub unsafe fn arch_read(offset: usize) -> usize {
+        let thread_pointer: usize;
+        unsafe {
+            asm!(
+                "mrc p15, 0, {value}, c13, c0, 2",
+                value = out(reg) thread_pointer,
+                options(nostack, preserves_flags)
+            );
+            *((thread_pointer + offset) as *const usize)
+        }
+    }
+
     /// Architecture specific code to read a usize from the TCB - aarch64
     #[expect(unsafe_op_in_unsafe_fn)]
     #[inline(always)]

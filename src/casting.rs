@@ -33,7 +33,7 @@ impl ByteLiteral {
                     input.cast_signed()
                 }
                 // `c_char` is already a `u8` on these arches
-                #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+                #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
                 {
                     input
                 }
@@ -61,7 +61,7 @@ impl U8PtrToCCharPtr {
             return input.cast();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }
@@ -82,7 +82,7 @@ impl U8PtrToCCharPtr {
             return input as *mut _;
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input.cast_mut();
         }
@@ -108,7 +108,7 @@ impl CCharPtrToU8Ptr {
             return input.cast();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }
@@ -129,7 +129,7 @@ impl CCharPtrToU8Ptr {
             return input as *mut _;
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input.cast_mut();
         }
@@ -158,7 +158,7 @@ impl CCharPtrToU8 {
             return unsafe { *input }.cast_unsigned();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return unsafe { *input };
         }
@@ -184,7 +184,7 @@ impl CCharToU8 {
             return input.cast_unsigned();
         }
         // `c_char` is already a `u8` on these arches
-        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+        #[cfg(any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "arm"))]
         {
             return input;
         }

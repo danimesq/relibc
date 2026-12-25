@@ -1,3 +1,8 @@
+#[cfg(target_arch = "arm")]
+pub use self::armv7::*;
+#[cfg(target_arch = "arm")]
+pub mod armv7;
+
 #[cfg(target_arch = "aarch64")]
 pub use self::aarch64::*;
 #[cfg(target_arch = "aarch64")]
