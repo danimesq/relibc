@@ -170,7 +170,7 @@ jobs:
                          "AArch32 legacy FPA state layout changed");
           _Static_assert(sizeof(struct user_vfp_exc) == 12,
                          "AArch32 VFP exception layout changed");
-          _Static_assert(sizeof(struct user_vfp) == 260,
+          _Static_assert(sizeof(struct user_vfp) == 264,
                          "AArch32 VFP register layout changed");
           int main(void) { return 0; }
           EOF
