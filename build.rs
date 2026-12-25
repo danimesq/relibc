@@ -52,6 +52,14 @@ fn main() {
         cc_builder = cc_builder.flag("-mno-outline-atomics")
     }
 
+    if target == "armv7-unknown-redox" {
+        // Match rustc and the H3 cross-toolchain: ARMv7-A EABI hard-float.
+        cc_builder = cc_builder
+            .flag("-march=armv7-a")
+            .flag("-mfpu=neon-vfpv4")
+            .flag("-mfloat-abi=hard");
+    }
+
     cc_builder
         .flag("-fno-stack-protector")
         .flag("-Wno-expansion-to-defined")
