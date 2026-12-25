@@ -176,6 +176,12 @@ jobs:
                          "AArch32 VFP exception layout changed");
           _Static_assert(sizeof(struct user_vfp) == 264,
                          "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
           int main(void) { return 0; }
           EOF
       - name: Check formatting of the AArch32 integration files
