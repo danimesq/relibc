@@ -21,6 +21,7 @@ generic-rt = { path = "../generic-rt" }
 
 [features]
 proc = []
+exec-lifecycle-probe = []
 default = ["proc"]
 
 [lints]

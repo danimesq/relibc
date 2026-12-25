@@ -16,6 +16,7 @@ BUILD?=$(CARGO_TARGET_DIR)/$(TARGET)
 CARGOFLAGS+=--target=$(TARGET)
 EXCEPT_MATH=-not -name "math"
 FEATURE_MATH=
+FEATURE_EXEC_LIFECYCLE?=
 ifneq ($(USE_RUST_LIBM),)
 FEATURE_MATH=--features math_libm
 EXCEPT_MATH=
@@ -163,7 +164,7 @@ $(BUILD)/$(PROFILE)/libc.a: $(BUILD)/$(PROFILE)/librelibc.a $(BUILD)/openlibm/li
 # Debug targets
 
 $(BUILD)/debug/librelibc.a: $(SRC)
-	$(CARGO) rustc $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ -g -C debug-assertions=no $(RUSTCFLAGS)
+	$(CARGO) rustc $(CARGOFLAGS) $(FEATURE_MATH) $(FEATURE_EXEC_LIFECYCLE) -- --emit link=$@ -g -C debug-assertions=no $(RUSTCFLAGS)
 	./renamesyms.sh "$@" "$(BUILD)/debug/deps/"
 	./stripcore.sh "$@"
 	touch $@
@@ -187,7 +188,7 @@ $(BUILD)/debug/ld_so.o: $(SRC)
 # Release targets
 
 $(BUILD)/release/librelibc.a: $(SRC)
-	$(CARGO) rustc --release $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ $(RUSTCFLAGS)
+	$(CARGO) rustc --release $(CARGOFLAGS) $(FEATURE_MATH) $(FEATURE_EXEC_LIFECYCLE) -- --emit link=$@ $(RUSTCFLAGS)
 	@# TODO: Better to only allow a certain whitelisted set of symbols? Perhaps
 	@# use some cbindgen hook, specify them manually, or grep for #[unsafe(no_mangle)].
 	./renamesyms.sh "$@" "$(BUILD)/release/deps/"

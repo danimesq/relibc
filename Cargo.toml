@@ -145,6 +145,7 @@ math_libm = []
 no_trace = ["log/release_max_level_debug"]
 # for very verbose activity beyond trace level
 trace_tls = []
+exec-lifecycle-probe = ["redox-rt/exec-lifecycle-probe"]
 
 [profile.dev]
 panic = "abort"
