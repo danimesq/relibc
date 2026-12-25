@@ -55,9 +55,18 @@ that needs the individual legacy FPA fields must decode those words itself.
 
 ## Current acceptance boundary
 
-The new CI checks have not yet completed for this branch. Even after they
-pass, they will establish only that the backend and C-facing header layouts
-compile against the selected hard-float target.
+The first complete hard-float cross-check passed in GitHub Actions run
+[ #193 ](https://github.com/danimesq/relibc/actions/runs/51805358521) at
+commit `ae783073c5e16417021294b8d03f761bd4668893`. It checked the AArch32
+runtime backend, production Relibc `cargo check`, built a non-empty
+`librelibc.a`, generated the ARM header with cbindgen, compiled a C consumer
+against that header, and passed the formatting step. The host TLS fixtures and
+AArch32 TLS layout test jobs also passed in that run.
+
+The branch subsequently corrected the public type of the opaque `u_fp0`
+pointer from `user_fp *` to `void *`. Run #195 is validating that exact newer
+head. Even after it passes, these checks establish cross-compilation and
+header layout only, not runtime behavior on H3.
 
 Remaining runtime work includes:
 
