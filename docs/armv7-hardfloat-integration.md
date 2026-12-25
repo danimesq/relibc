@@ -72,10 +72,13 @@ and preserving the hard-float target options. This run also passed the
 production Relibc static-library build and generated-header checks.
 
 The current follow-up adds stronger `struct user` offset assertions and
-uses the ARM UAPI type of `u_ar0` (an address-sized `unsigned long`). It is
-being checked by [run #202](https://github.com/danimesq/relibc/actions/runs/51806300790).
-Even when that finishes, the evidence is cross-compilation and header layout,
-not runtime behavior on H3.
+uses the ARM UAPI type of `u_ar0` (an address-sized `unsigned long`). The
+exact current PR head passed all three jobs in
+[run #204](https://github.com/danimesq/relibc/actions/runs/51806355220):
+AArch32 runtime compilation, production Relibc check/static-library build,
+generated ARM headers and C ABI assertions, host TLS fixtures, AArch32 TLS
+layout regression and formatting. This is cross-compilation and header-layout
+evidence, not runtime behavior on H3.
 
 Remaining runtime work includes:
 
