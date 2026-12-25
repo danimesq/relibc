@@ -52,6 +52,10 @@ for the selected H3 ABI:
 The legacy FPA register is represented as three raw 32-bit words, preserving
 its 12-byte storage layout. This does not expose C bitfield member names; code
 that needs the individual legacy FPA fields must decode those words itself.
+The legacy `u_fp0` member is represented as `void *`: it is an opaque pointer
+in the Linux ARM UAPI, and this avoids inventing a concrete layout for its
+incomplete `user_fp_struct` type. Its pointer size/alignment is preserved,
+but the C source-level tag is not re-created by this first header slice.
 
 ## Current acceptance boundary
 
