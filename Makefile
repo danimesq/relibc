@@ -14,6 +14,20 @@ export OBJCOPY?=objcopy
 export CARGO_TARGET_DIR?=$(shell pwd)/target
 BUILD?=$(CARGO_TARGET_DIR)/$(TARGET)
 CARGOFLAGS+=--target=$(TARGET)
+
+# ARMv7 is a custom Redox target, not a built-in rustc triple. Generate its
+# target specification before any Cargo target is compiled and make rustc
+# discover it by the canonical target triple.
+ARMV7_TARGET_SPEC_DEP=
+ifeq ($(TARGET),armv7-unknown-redox)
+ARMV7_TARGET_SPEC=$(CARGO_TARGET_DIR)/armv7-unknown-redox.json
+export RUST_TARGET_PATH=$(CARGO_TARGET_DIR)
+CARGOFLAGS+=-Z json-target-spec
+ARMV7_TARGET_SPEC_DEP=$(ARMV7_TARGET_SPEC)
+
+$(ARMV7_TARGET_SPEC): scripts/armv7-redox-target-spec.sh rust-toolchain.toml
+	bash scripts/armv7-redox-target-spec.sh "$@"
+endif
 EXCEPT_MATH=-not -name "math"
 FEATURE_MATH=
 ifneq ($(USE_RUST_LIBM),)
@@ -162,31 +176,31 @@ $(BUILD)/$(PROFILE)/libc.a: $(BUILD)/$(PROFILE)/librelibc.a $(BUILD)/openlibm/li
 
 # Debug targets
 
-$(BUILD)/debug/librelibc.a: $(SRC)
+$(BUILD)/debug/librelibc.a: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ -g -C debug-assertions=no $(RUSTCFLAGS)
 	./renamesyms.sh "$@" "$(BUILD)/debug/deps/"
 	./stripcore.sh "$@"
 	touch $@
 
-$(BUILD)/debug/crt0.o: $(SRC)
+$(BUILD)/debug/crt0.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crt0/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/crti.o: $(SRC)
+$(BUILD)/debug/crti.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crti/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/crtn.o: $(SRC)
+$(BUILD)/debug/crtn.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crtn/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/ld_so.o: $(SRC)
+$(BUILD)/debug/ld_so.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path ld_so/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort -g -C debug-assertions=no $(RUSTCFLAGS)
 	touch $@
 
 # Release targets
 
-$(BUILD)/release/librelibc.a: $(SRC)
+$(BUILD)/release/librelibc.a: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ $(RUSTCFLAGS)
 	@# TODO: Better to only allow a certain whitelisted set of symbols? Perhaps
 	@# use some cbindgen hook, specify them manually, or grep for #[unsafe(no_mangle)].
@@ -194,19 +208,19 @@ $(BUILD)/release/librelibc.a: $(SRC)
 	./stripcore.sh "$@"
 	touch $@
 
-$(BUILD)/release/crt0.o: $(SRC)
+$(BUILD)/release/crt0.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crt0/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/crti.o: $(SRC)
+$(BUILD)/release/crti.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crti/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/crtn.o: $(SRC)
+$(BUILD)/release/crtn.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crtn/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/ld_so.o: $(SRC)
+$(BUILD)/release/ld_so.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path ld_so/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
