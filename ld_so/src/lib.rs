@@ -25,12 +25,13 @@ _start:
     // relibc_ld_so_start(stack=r0, ld_entry=r1, dynamic=r2).
     mov r0, r4
     adr r1, _start
-    ldr r2, .Ldynamic_delta
-    add r2, pc, r2
+    // Load a link-time PC-relative displacement to _DYNAMIC.
+    adr r2, .Ldynamic_delta
+    ldr r3, [r2]
+    add r2, r2, r3
     b .Lcall_ld_so_start
     .balign 4
 .Ldynamic_delta:
-    // The ADD above reads PC as the address of this word.
     .word _DYNAMIC - .Ldynamic_delta
 .Lcall_ld_so_start:
     bl relibc_ld_so_start
