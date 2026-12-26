@@ -2,25 +2,30 @@
 # Generate a compile-only AArch32 Redox target spec from the pinned Rust target.
 #
 # This does not install or claim an official Rust target. It lets Cargo select
-# target_os=redox dependencies while reusing rustc's tested ARMv7-A soft-float ABI.
+# target_os=redox dependencies while preserving the ARMv7-A EABI hard-float ABI.
 
 set -euo pipefail
 
 readonly TOOLCHAIN="${RUST_TOOLCHAIN:-nightly-2026-05-24}"
-readonly OUTPUT="${1:-target/armv7-redox.json}"
+readonly OUTPUT="${1:-target/armv7-unknown-redox.json}"
 readonly TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_FILE"' EXIT
 
 mkdir -p "$(dirname "$OUTPUT")"
 
-echo "[armv7-redox-target] Reading pinned armv7a-none-eabi target spec..."
-rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
-    --target armv7a-none-eabi > "$TMP_FILE"
+echo "[armv7-redox-target] Reading the pinned ARMv7-A hard-float Linux target spec..."
+# Cookbook may set RUSTUP_TOOLCHAIN to its target sysroot. The target-spec
+# generator needs the pinned host Rust toolchain, so bypass that override.
+env -u RUSTUP_TOOLCHAIN rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
+    --target armv7-unknown-linux-gnueabihf > "$TMP_FILE"
 
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."
 jq '
-    .os = "redox"
-    | .env = ""
+    .["llvm-target"] = "armv7-unknown-redox"
+    | .os = "redox"
+    | .env = "relibc"
+    | .cpu = "cortex-a7"
+    | .features = "+v7,+vfp4,+neon,+thumb2"
     | .["target-family"] = ["unix"]
     | .["dynamic-linking"] = true
     | .["relocation-model"] = "pic"
