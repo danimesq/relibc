@@ -7,7 +7,7 @@
 set -euo pipefail
 
 readonly TOOLCHAIN="${RUST_TOOLCHAIN:-nightly-2026-05-24}"
-readonly OUTPUT="${1:-target/armv7-redox.json}"
+readonly OUTPUT="${1:-target/armv7-unknown-redox.json}"
 readonly TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_FILE"' EXIT
 
