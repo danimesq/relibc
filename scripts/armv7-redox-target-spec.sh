@@ -14,7 +14,9 @@ trap 'rm -f "$TMP_FILE"' EXIT
 mkdir -p "$(dirname "$OUTPUT")"
 
 echo "[armv7-redox-target] Reading the pinned ARMv7-A hard-float Linux target spec..."
-rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
+# Cookbook may set RUSTUP_TOOLCHAIN to its target sysroot. The target-spec
+# generator needs the pinned host Rust toolchain, so bypass that override.
+env -u RUSTUP_TOOLCHAIN rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
     --target armv7-unknown-linux-gnueabihf > "$TMP_FILE"
 
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."
