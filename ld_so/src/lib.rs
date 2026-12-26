@@ -4,6 +4,58 @@
 
 use core::arch::global_asm;
 
+#[cfg(target_arch = "arm")]
+global_asm!(
+    r#"
+    .syntax unified
+    .arm
+
+    .weak _DYNAMIC
+    .hidden _DYNAMIC
+
+    .section .text._start, "ax", %progbits
+    .balign 4
+    .globl _start
+    .type _start, %function
+_start:
+    // Preserve the process's initial stack and satisfy the AAPCS32 call ABI.
+    mov r4, sp
+    bic sp, sp, #7
+
+    // relibc_ld_so_start(stack=r0, ld_entry=r1, dynamic=r2).
+    mov r0, r4
+    adr r1, _start
+    ldr r2, .Ldynamic_delta
+    add r2, pc, r2
+    b .Lcall_ld_so_start
+    .balign 4
+.Ldynamic_delta:
+    // The ADD above reads PC as the address of this word.
+    .word _DYNAMIC - .Ldynamic_delta
+.Lcall_ld_so_start:
+    bl relibc_ld_so_start
+
+    // Restore the original stack and leave only the new entry address in r0.
+    mov sp, r4
+    mov r1, #0
+    mov r2, #0
+    mov r3, #0
+    mov r4, #0
+    mov r5, #0
+    mov r6, #0
+    mov r7, #0
+    mov r8, #0
+    mov r9, #0
+    mov r10, #0
+    mov r11, #0
+    mov r12, #0
+    mov lr, #0
+    bx r0
+    udf #0
+    .size _start, . - _start
+    "#
+);
+
 #[cfg(target_arch = "aarch64")]
 global_asm!(
     "
