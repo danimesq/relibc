@@ -23,6 +23,15 @@ ifeq ($(TARGET),armv7-unknown-redox)
 ARMV7_TARGET_SPEC=$(CARGO_TARGET_DIR)/armv7-unknown-redox.json
 export RUST_TARGET_PATH=$(CARGO_TARGET_DIR)
 CARGOFLAGS+=-Z json-target-spec
+# Cargo asks rustc for target-specific metadata before compiling the package.
+# RUSTCFLAGS are passed after `--` and therefore do not reach that probe.
+# The custom target is unstable, so pass this rustc flag through Cargo's
+# target-scoped RUSTFLAGS as well as to the later compile steps.
+ifeq ($(findstring unstable-options,$(RUSTFLAGS)),)
+export RUSTFLAGS := $(strip $(RUSTFLAGS) -Zunstable-options)
+else
+export RUSTFLAGS
+endif
 ARMV7_TARGET_SPEC_DEP=$(ARMV7_TARGET_SPEC)
 
 $(ARMV7_TARGET_SPEC): scripts/armv7-redox-target-spec.sh rust-toolchain.toml
