@@ -163,7 +163,7 @@ jobs:
 
           # global_asm! escapes literal assembly braces by doubling them.
           # Normalize those delimiters, then assemble the implementation.
-          for source_name in redox_hardfloat_setjmp redox_hardfloat_longjmp; do
+          for source_name in redox_hardfloat_setjmp redox_hardfloat_longjmp redox_hardfloat_sigsetjmp; do
             sed 's/{{/{/g; s/}}/}/g' \
               "src/header/setjmp/impl/arm/$source_name.s" > "$build_dir/$source_name.s"
             arm-none-eabi-gcc -x assembler \
@@ -177,6 +177,276 @@ jobs:
 
           arm-none-eabi-objdump -d "$build_dir/redox_hardfloat_setjmp.o" | grep -q 'vstmia'
           arm-none-eabi-objdump -d "$build_dir/redox_hardfloat_longjmp.o" | grep -q 'vldmia'
+          arm-none-eabi-nm --defined-only "$build_dir/redox_hardfloat_sigsetjmp.o" \
+            | grep -Eq '[[:space:]]T sigsetjmp
+      - name: Generate the ARMv7-A hard-float Redox target spec
+        run: |
+          set -euo pipefail
+          bash scripts/armv7-redox-target-spec.sh
+          test -s target/armv7-unknown-redox.json
+      - name: Check redox-rt for the hard-float Redox target
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path redox-rt/Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --features proc \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Check the production Relibc startup for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Build the production Relibc static library for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --release \
+            --package relibc \
+            --lib \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+          test -s target/armv7-unknown-redox/release/librelibc.a
+
+          # The production archive must not retain the Linux-only __hwcap
+          # relocation from the imported ARM jump routines.
+          undefined_symbols="$RUNNER_TEMP/relibc-armv7-undefined-symbols.txt"
+          arm-none-eabi-nm -u target/armv7-unknown-redox/release/librelibc.a > "$undefined_symbols"
+          if grep -Fq '__hwcap' "$undefined_symbols"; then
+            echo "Redox ARMv7 Relibc still has an undefined __hwcap reference" >&2
+            grep -n '__hwcap' "$undefined_symbols" >&2
+            exit 1
+          fi
+          arm-none-eabi-nm --defined-only target/armv7-unknown-redox/release/librelibc.a \
+            | grep -Fq '__setjmp'
+          arm-none-eabi-nm --defined-only target/armv7-unknown-redox/release/librelibc.a \
+            | grep -Eq '[[:space:]]T sigsetjmp      - name: Install pinned cbindgen for generated user headers
+        run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
+      - name: Generate and compile-check the AArch32 sys/user.h ABI
+        run: |
+          set -euo pipefail
+          include_dir="$PWD/target/armv7-unknown-redox/include"
+          mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
+          cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
+            | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
+                --output "$include_dir/arch/arm/user.h"
+          cp include/sys/user.h "$include_dir/sys/user.h"
+          arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+            -I "$include_dir" -x c -fsyntax-only - <<'EOF'
+          #include <sys/user.h>
+          _Static_assert(sizeof(struct user_regs_struct) == 72,
+                         "AArch32 register snapshot must contain 18 words");
+          _Static_assert(sizeof(struct fp_reg) == 12,
+                         "AArch32 legacy FPA register must occupy 12 bytes");
+          _Static_assert(sizeof(struct user_fp) == 116,
+                         "AArch32 legacy FPA state layout changed");
+          _Static_assert(sizeof(struct user_vfp_exc) == 12,
+                         "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 264,
+                         "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
+          int main(void) { return 0; }
+          EOF
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/dso.rs \
+            src/ld_so/linker.rs \
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs \
+            src/header/arch_arm_user/mod.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs
+
+          arm-none-eabi-nm -u "$build_dir/redox_hardfloat_sigsetjmp.o" \
+            | grep -Fq '__sigsetjmp_tail'
+
+      - name: Generate the ARMv7-A hard-float Redox target spec
+        run: |
+          set -euo pipefail
+          bash scripts/armv7-redox-target-spec.sh
+          test -s target/armv7-unknown-redox.json
+      - name: Check redox-rt for the hard-float Redox target
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path redox-rt/Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --features proc \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Check the production Relibc startup for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Build the production Relibc static library for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --release \
+            --package relibc \
+            --lib \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+          test -s target/armv7-unknown-redox/release/librelibc.a
+
+          # The production archive must not retain the Linux-only __hwcap
+          # relocation from the imported ARM jump routines.
+          undefined_symbols="$RUNNER_TEMP/relibc-armv7-undefined-symbols.txt"
+          arm-none-eabi-nm -u target/armv7-unknown-redox/release/librelibc.a > "$undefined_symbols"
+          if grep -Fq '__hwcap' "$undefined_symbols"; then
+            echo "Redox ARMv7 Relibc still has an undefined __hwcap reference" >&2
+            grep -n '__hwcap' "$undefined_symbols" >&2
+            exit 1
+          fi
+          arm-none-eabi-nm --defined-only target/armv7-unknown-redox/release/librelibc.a \
+            | grep -Fq '__setjmp'
+      - name: Install pinned cbindgen for generated user headers
+        run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
+      - name: Generate and compile-check the AArch32 sys/user.h ABI
+        run: |
+          set -euo pipefail
+          include_dir="$PWD/target/armv7-unknown-redox/include"
+          mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
+          cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
+            | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
+                --output "$include_dir/arch/arm/user.h"
+          cp include/sys/user.h "$include_dir/sys/user.h"
+          arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+            -I "$include_dir" -x c -fsyntax-only - <<'EOF'
+          #include <sys/user.h>
+          _Static_assert(sizeof(struct user_regs_struct) == 72,
+                         "AArch32 register snapshot must contain 18 words");
+          _Static_assert(sizeof(struct fp_reg) == 12,
+                         "AArch32 legacy FPA register must occupy 12 bytes");
+          _Static_assert(sizeof(struct user_fp) == 116,
+                         "AArch32 legacy FPA state layout changed");
+          _Static_assert(sizeof(struct user_vfp_exc) == 12,
+                         "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 264,
+                         "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
+          int main(void) { return 0; }
+          EOF
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/dso.rs \
+            src/ld_so/linker.rs \
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs \
+            src/header/arch_arm_user/mod.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs
+
+      - name: Install pinned cbindgen for generated user headers
+        run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
+      - name: Generate and compile-check the AArch32 sys/user.h ABI
+        run: |
+          set -euo pipefail
+          include_dir="$PWD/target/armv7-unknown-redox/include"
+          mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
+          cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
+            | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
+                --output "$include_dir/arch/arm/user.h"
+          cp include/sys/user.h "$include_dir/sys/user.h"
+          arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+            -I "$include_dir" -x c -fsyntax-only - <<'EOF'
+          #include <sys/user.h>
+          _Static_assert(sizeof(struct user_regs_struct) == 72,
+                         "AArch32 register snapshot must contain 18 words");
+          _Static_assert(sizeof(struct fp_reg) == 12,
+                         "AArch32 legacy FPA register must occupy 12 bytes");
+          _Static_assert(sizeof(struct user_fp) == 116,
+                         "AArch32 legacy FPA state layout changed");
+          _Static_assert(sizeof(struct user_vfp_exc) == 12,
+                         "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 264,
+                         "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
+          int main(void) { return 0; }
+          EOF
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/dso.rs \
+            src/ld_so/linker.rs \
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs \
+            src/header/arch_arm_user/mod.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs
+
+          arm-none-eabi-nm -u "$build_dir/redox_hardfloat_sigsetjmp.o" \
+            | grep -Fq '__sigsetjmp_tail'
 
       - name: Generate the ARMv7-A hard-float Redox target spec
         run: |
