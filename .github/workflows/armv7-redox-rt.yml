@@ -112,13 +112,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes gcc-arm-none-eabi jq
       - name: Generate the ARMv7-A hard-float Redox target spec
-        run: bash scripts/armv7-redox-target-spec.sh
+        run: |
+          set -euo pipefail
+          bash scripts/armv7-redox-target-spec.sh
+          test -s target/armv7-unknown-redox.json
       - name: Check redox-rt for the hard-float Redox target
         run: |
           cargo +nightly-2026-05-24 check \
             --locked \
             --manifest-path redox-rt/Cargo.toml \
-            --target target/armv7-redox.json \
+            --target target/armv7-unknown-redox.json \
             --features proc \
             -Z build-std=core,alloc \
             -Z json-target-spec
@@ -131,7 +134,7 @@ jobs:
           cargo +nightly-2026-05-24 check \
             --locked \
             --manifest-path Cargo.toml \
-            --target target/armv7-redox.json \
+            --target target/armv7-unknown-redox.json \
             --no-default-features \
             -Z build-std=core,alloc \
             -Z json-target-spec
@@ -147,17 +150,17 @@ jobs:
             --package relibc \
             --lib \
             --manifest-path Cargo.toml \
-            --target target/armv7-redox.json \
+            --target target/armv7-unknown-redox.json \
             --no-default-features \
             -Z build-std=core,alloc \
             -Z json-target-spec
-          test -s target/armv7-redox/release/librelibc.a
-      - name: Install cbindgen for generated user headers
-        run: cargo install cbindgen --locked
+          test -s target/armv7-unknown-redox/release/librelibc.a
+      - name: Install pinned cbindgen for generated user headers
+        run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
       - name: Generate and compile-check the AArch32 sys/user.h ABI
         run: |
           set -euo pipefail
-          include_dir="$PWD/target/armv7-redox/include"
+          include_dir="$PWD/target/armv7-unknown-redox/include"
           mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
           cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
             | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
