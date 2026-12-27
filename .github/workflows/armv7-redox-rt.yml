@@ -186,7 +186,15 @@ jobs:
           # __hwcap relocation. Verify the complete archive, not just source text.
           undefined_symbols="$RUNNER_TEMP/relibc-armv7-undefined-symbols.txt"
           arm-none-eabi-nm -u target/armv7-unknown-redox/release/librelibc.a > "$undefined_symbols"
-          if grep -Eq '[[:space:]]__hwcap      - name: Install pinned cbindgen for generated user headers
+          if grep -Fq '__hwcap' "$undefined_symbols"; then
+            echo "Redox ARMv7 Relibc still has an undefined __hwcap reference"
+            grep -n '__hwcap' "$undefined_symbols"
+            exit 1
+          fi
+          arm-none-eabi-nm --defined-only target/armv7-unknown-redox/release/librelibc.a \
+            | grep -Fq '__setjmp'
+
+      - name: Install pinned cbindgen for generated user headers
         run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
       - name: Generate and compile-check the AArch32 sys/user.h ABI
         run: |
