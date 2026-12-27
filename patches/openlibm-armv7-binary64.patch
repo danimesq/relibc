@@ -24,7 +24,7 @@ index 0000000..0000000 100644
  	s_signgam.c s_sin.c s_sincos.c \
  	s_sinf.c s_sincosf.c s_tan.c s_tanf.c s_tanh.c s_tanhf.c s_tgammaf.c \
  	s_trunc.c s_truncf.c s_cpow.c  s_cpowf.c \
-@@ -40,4 +40,4 @@ endif
+@@ -40,6 +40,6 @@ endif
  # Add in long double functions for x86, x64 and aarch64
  ifeq ($(LONG_DOUBLE_NOT_DOUBLE),1)
  # C99 long double functions
@@ -37,7 +37,7 @@ diff --git a/src/s_copysignl.c b/src/s_copysignl.c
 index 0000000..0000000 100644
 --- a/src/s_copysignl.c
 +++ b/src/s_copysignl.c
-@@ -25,6 +25,7 @@
+@@ -25,5 +25,6 @@
  
  #include <openlibm_math.h>
 +#include <float.h>
