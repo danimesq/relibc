@@ -5,6 +5,18 @@
 typedef unsigned long long jmp_buf[22];
 #endif
 
+#ifdef __arm__
+#ifndef __ARM_PCS_VFP
+#error "The Redox AArch32 target requires the VFP procedure-call standard"
+#endif
+/*
+ * AAPCS32 requires space for r4-r11, SP/LR and d8-d15 when VFP is part of
+ * the procedure-call standard. Cortex-A7 has no WMMX state, so 15 aligned
+ * doublewords (120 bytes) satisfy the AArch32 ABI minimum.
+ */
+typedef unsigned long long jmp_buf[15];
+#endif
+
 #ifdef __i386__
 typedef unsigned long long jmp_buf[6];
 #endif

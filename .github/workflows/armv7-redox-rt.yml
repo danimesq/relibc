@@ -12,6 +12,9 @@ on:
       - "src/ld_so/**"
       - "src/header/**"
       - "include/sys/user.h"
+      - "include/setjmp.h"
+      - "src/header/setjmp/impl/arm/**"
+      - "tests/armv7-setjmp-header.c"
       - "cbindgen.globdefs.toml"
       - "config.mk"
       - "build.rs"
@@ -32,6 +35,9 @@ on:
       - "src/ld_so/**"
       - "src/header/**"
       - "include/sys/user.h"
+      - "include/setjmp.h"
+      - "src/header/setjmp/impl/arm/**"
+      - "tests/armv7-setjmp-header.c"
       - "cbindgen.globdefs.toml"
       - "config.mk"
       - "build.rs"
@@ -137,6 +143,34 @@ jobs:
           arm-none-eabi-nm "$object" | grep -Eq '[[:space:]]T copysignl$'
           test -s "$object"
 
+      - name: Check the Cortex-A7 hard-float setjmp ABI
+        run: |
+          set -euo pipefail
+          build_dir="$RUNNER_TEMP/armv7-setjmp"
+          mkdir -p "$build_dir"
+
+          arm-none-eabi-gcc \
+            -std=c11 -Wall -Wextra -Werror -march=armv7-a \
+            -mfpu=neon-vfpv4 -mfloat-abi=hard -Iinclude \
+            -c tests/armv7-setjmp-header.c -o "$build_dir/header.o"
+
+          # global_asm! escapes literal assembly braces by doubling them.
+          # Normalize those delimiters, then assemble the implementation.
+          for name in setjmp longjmp; do
+            sed 's/{{/{/g; s/}}/}/g' \
+              "src/header/setjmp/impl/arm/$name.s" > "$build_dir/$name.s"
+            arm-none-eabi-gcc -x assembler \
+              -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
+              -c "$build_dir/$name.s" -o "$build_dir/$name.o"
+            if arm-none-eabi-nm -u "$build_dir/$name.o" | grep -q '__hwcap'; then
+              echo "Unexpected Linux-only __hwcap dependency in ARM $name" >&2
+              exit 1
+            fi
+          done
+
+          arm-none-eabi-objdump -d "$build_dir/setjmp.o" | grep -q 'vstmia'
+          arm-none-eabi-objdump -d "$build_dir/longjmp.o" | grep -q 'vldmia'
+
       - name: Generate the ARMv7-A hard-float Redox target spec
         run: |
           set -euo pipefail
@@ -181,6 +215,18 @@ jobs:
             -Z build-std=core,alloc \
             -Z json-target-spec
           test -s target/armv7-unknown-redox/release/librelibc.a
+
+          # The production archive must not retain the Linux-only __hwcap
+          # relocation from the imported ARM jump routines.
+          undefined_symbols="$RUNNER_TEMP/relibc-armv7-undefined-symbols.txt"
+          arm-none-eabi-nm -u target/armv7-unknown-redox/release/librelibc.a > "$undefined_symbols"
+          if grep -Fq '__hwcap' "$undefined_symbols"; then
+            echo "Redox ARMv7 Relibc still has an undefined __hwcap reference" >&2
+            grep -n '__hwcap' "$undefined_symbols" >&2
+            exit 1
+          fi
+          arm-none-eabi-nm --defined-only target/armv7-unknown-redox/release/librelibc.a \
+            | grep -Fq '__setjmp'
       - name: Install pinned cbindgen for generated user headers
         run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
       - name: Generate and compile-check the AArch32 sys/user.h ABI
