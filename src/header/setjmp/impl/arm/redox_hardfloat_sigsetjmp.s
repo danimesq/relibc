@@ -12,7 +12,7 @@ __sigsetjmp:
 	beq 1f
 
 	// Reserve two words after the setjmp frame for this wrapper's LR and r4.
-	// The setjmp frame ends at byte 112; jmp_buf provides 120 bytes.
+	// The setjmp frame ends at byte 112; jmp_buf provides 160 bytes.
 	str lr,[r0,#112]
 	str r4,[r0,#116]
 	mov r4,r0
