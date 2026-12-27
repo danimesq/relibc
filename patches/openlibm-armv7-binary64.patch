@@ -23,8 +23,7 @@ index 1111111..2222222 100644
 @@ -29,1 +29,2 @@
  #include <openlibm_math.h>
 +#include <float.h>
-@@ -34,10 +35,14 @@ OLM_DLLEXPORT long double
- OLM_DLLEXPORT long double
+@@ -35,9 +35,13 @@ OLM_DLLEXPORT long double
  copysignl(long double x, long double y)
  {
 +#if LDBL_MANT_DIG == DBL_MANT_DIG
