@@ -5,19 +5,23 @@ include_guard = "_RELIBC_LIMITS_H"
 after_includes = """
 #include <bits/limits/ptdi.h> // for PTHREAD_DESTRUCTOR_ITERATIONS
 
-#if defined(__ILP32__)
+/*
+ * Select integer limits from the compiler's actual data model.
+ * __ILP32__ is not consistently predefined by 32-bit ARM GCC targets.
+ */
+#if !defined(__SIZEOF_LONG__)
+#error "The compiler must expose __SIZEOF_LONG__ for limits.h"
+#elif __SIZEOF_LONG__ == 4
 #define LONG_MAX 2147483647l
-#endif
-#if defined(__LP64__)
-#define LONG_MAX 9223372036854775807l
-#endif
-#define SSIZE_MAX LONG_MAX
-#if defined(__ILP32__)
 #define ULONG_MAX 4294967295ul
-#endif
-#if defined(__LP64__)
+#elif __SIZEOF_LONG__ == 8
+#define LONG_MAX 9223372036854775807l
 #define ULONG_MAX 18446744073709551615ul
+#else
+#error "Unsupported sizeof(long) in limits.h"
 #endif
+
+#define SSIZE_MAX LONG_MAX
 #define LONG_MIN (-LONG_MAX - 1)
 """
 language = "C"
