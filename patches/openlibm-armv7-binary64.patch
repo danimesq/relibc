@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] arm: support binary64 long double without extended layout
+
+ARM EABI uses the binary64 representation for long double in this target.
+Keep copysignl available by delegating to the existing double primitive,
+and build the extended-precision scalbnl implementation only when
+long double has a distinct representation.
+
+diff --git a/src/Make.files b/src/Make.files
+index 0000000..0000000 100644
+--- a/src/Make.files
++++ b/src/Make.files
+@@ -15,7 +15,7 @@ $(CUR_SRCS) = common.c \
+ 	s_frexp.c s_frexpf.c s_ilogb.c s_ilogbf.c \
+ 	s_isinf.c s_isfinite.c s_isnormal.c s_isnan.c \
+ 	s_log1p.c s_log1pf.c s_logb.c s_logbf.c \
+ 	s_modf.c s_modff.c \
+ 	s_nextafter.c s_nextafterf.c \
+-	s_nexttowardf.c s_remquo.c s_remquof.c \
++	s_nexttowardf.c s_remquo.c s_remquof.c \
+ 	s_rint.c s_rintf.c s_round.c s_roundf.c \
+-	s_scalbln.c s_scalbn.c s_scalbnf.c s_scalbnl.c s_signbit.c \
++	s_scalbln.c s_scalbn.c s_scalbnf.c s_signbit.c \
+ 	s_signgam.c s_sin.c s_sincos.c \
+ 	s_sinf.c s_sincosf.c s_tan.c s_tanf.c s_tanh.c s_tanhf.c s_tgammaf.c \
+ 	s_trunc.c s_truncf.c s_cpow.c  s_cpowf.c \
+@@ -40,7 +40,7 @@ endif
+ # Add in long double functions for x86, x64 and aarch64
+ ifeq ($(LONG_DOUBLE_NOT_DOUBLE),1)
+ # C99 long double functions
+-$(CUR_SRCS) +=	s_fabsl.c s_llrintl.c s_lrintl.c s_modfl.c
++$(CUR_SRCS) +=	s_fabsl.c s_llrintl.c s_lrintl.c s_modfl.c s_scalbnl.c
+
+ # If long double != double use these; otherwise, we alias the double versions.
+ $(CUR_SRCS) +=	e_acosl.c e_asinl.c e_atan2l.c e_fmodl.c \
+diff --git a/src/s_copysignl.c b/src/s_copysignl.c
+index 0000000..0000000 100644
+--- a/src/s_copysignl.c
++++ b/src/s_copysignl.c
+@@ -25,6 +25,7 @@
+ 
+ #include <openlibm_math.h>
++#include <float.h>
+ 
+ #include "fpmath.h"
+ #include "math_private.h"
+@@ -33,11 +34,15 @@ OLM_DLLEXPORT long double
+ copysignl(long double x, long double y)
+ {
++#if LDBL_MANT_DIG == DBL_MANT_DIG
++	return (copysign((double)x, (double)y));
++#else
+ 	union IEEEl2bits ux, uy;
+ 
+ 	ux.e = x;
+ 	uy.e = y;
+ 	ux.bits.sign = uy.bits.sign;
+ 	return (ux.e);
++#endif
+ }
