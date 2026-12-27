@@ -19,5 +19,8 @@ setjmp:
 
 	// The Redox ARMv7 target is built for the VFPv4 hard-float ABI.
 	// d8-d15 are callee-saved under AAPCS32 and must survive longjmp.
-	vstmia ip!,{{d8-d15}}
+	vstmia ip!,{{d8-d11}}
+	// __sigsetjmp_tail stores the 64-bit signal mask at jmp_buf[9].
+	add ip,ip,#8
+	vstmia ip!,{{d12-d15}}
 	bx lr
