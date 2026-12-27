@@ -235,10 +235,13 @@ $(BUILD)/release/ld_so.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 
 # Other targets
 
-$(BUILD)/openlibm: openlibm
+$(BUILD)/openlibm: openlibm patches/openlibm-armv7-binary64.patch
 	rm -rf $@ $@.partial
 	mkdir -p $(BUILD)
 	cp -r $< $@.partial
+ifeq ($(TARGET),armv7-unknown-redox)
+	patch --directory="$@.partial" --forward --batch -p1 < patches/openlibm-armv7-binary64.patch
+endif
 	mv $@.partial $@
 	touch $@
 
