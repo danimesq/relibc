@@ -37,6 +37,8 @@ compile_error!("Redox AArch32 setjmp requires the VFPv4 hard-float target");
 global_asm!(include_str!("impl/arm/redox_hardfloat_setjmp.s"));
 #[cfg(all(target_arch = "arm", target_os = "redox", target_feature = "vfp4"))]
 global_asm!(include_str!("impl/arm/redox_hardfloat_longjmp.s"));
+#[cfg(all(target_arch = "arm", target_os = "redox", target_feature = "vfp4"))]
+global_asm!(include_str!("impl/arm/redox_hardfloat_sigsetjmp.s"));
 
 // Keep the existing HWCAP-based implementation for other ARM environments.
 #[cfg(all(target_arch = "arm", not(target_os = "redox")))]
