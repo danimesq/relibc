@@ -134,7 +134,10 @@ jobs:
             -Iopenlibm -Iopenlibm/include -Iopenlibm/arm -Iopenlibm/src \
             -DASSEMBLER -D__BSD_VISIBLE -Wno-implicit-function-declaration \
             -c openlibm/src/s_copysignl.c -o "$object"
-          arm-none-eabi-nm "$object" | grep -Eq '[[:space:]]T copysignl      - name: Generate the ARMv7-A hard-float Redox target spec
+          arm-none-eabi-nm "$object" | grep -Eq '[[:space:]]T copysignl$'
+          test -s "$object"
+
+      - name: Generate the ARMv7-A hard-float Redox target spec
         run: |
           set -euo pipefail
           bash scripts/armv7-redox-target-spec.sh
