@@ -20,13 +20,25 @@ diff --git a/src/s_copysignl.c b/src/s_copysignl.c
 index 1111111..2222222 100644
 --- a/src/s_copysignl.c
 +++ b/src/s_copysignl.c
-@@ -29,1 +29,2 @@
+@@ -29,15 +29,28 @@
  #include <openlibm_math.h>
-+#include <float.h>
-@@ -35,9 +35,13 @@ OLM_DLLEXPORT long double
+ 
+ #include "fpmath.h"
+ #include "math_private.h"
+ 
+ OLM_DLLEXPORT long double
  copysignl(long double x, long double y)
  {
-+#if LDBL_MANT_DIG == DBL_MANT_DIG
++#ifndef OLM_LONG_DOUBLE
++#if !defined(__SIZEOF_LONG_DOUBLE__) || \
++    !defined(__SIZEOF_DOUBLE__) || \
++    !defined(__LDBL_MANT_DIG__) || \
++    !defined(__DBL_MANT_DIG__)
++#error "OpenLibm needs compiler floating-point ABI macros for this target"
++#elif __SIZEOF_LONG_DOUBLE__ != __SIZEOF_DOUBLE__ || \
++      __LDBL_MANT_DIG__ != __DBL_MANT_DIG__
++#error "OpenLibm target omits extended long double but compiler ABI is not binary64"
++#endif
 +	return (copysign((double)x, (double)y));
 +#else
  	union IEEEl2bits ux, uy;
