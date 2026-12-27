@@ -154,6 +154,13 @@ jobs:
             -mfpu=neon-vfpv4 -mfloat-abi=hard -Iinclude \
             -c tests/armv7-setjmp-header.c -o "$build_dir/header.o"
 
+          # The public ARM header must remain usable for non-VFP hard-float
+          # variants too; only the Redox runtime assembly is target-specific.
+          printf '#include <setjmp.h>\n_Static_assert(sizeof(jmp_buf) == 160, "AArch32 jmp_buf size");\n' \
+            | arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+                -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp \
+                -Iinclude -x c -fsyntax-only -
+
           # global_asm! escapes literal assembly braces by doubling them.
           # Normalize those delimiters, then assemble the implementation.
           for source_name in redox_hardfloat_setjmp redox_hardfloat_longjmp; do

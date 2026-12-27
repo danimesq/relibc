@@ -6,15 +6,13 @@ typedef unsigned long long jmp_buf[22];
 #endif
 
 #ifdef __arm__
-#ifndef __ARM_PCS_VFP
-#error "The Redox AArch32 target requires the VFP procedure-call standard"
-#endif
 /*
- * AAPCS32 requires space for r4-r11, SP/LR and d8-d15 when VFP is part of
- * the procedure-call standard. Cortex-A7 has no WMMX state, so 15 aligned
- * doublewords (120 bytes) satisfy the AArch32 ABI minimum.
+ * Use the AArch32 CLIBABI maximum minimum: 20 aligned doublewords (160 bytes).
+ * This accommodates the legacy ARM dispatch path's optional co-processor
+ * state as well as the Redox Cortex-A7 path, which saves r4-r11, SP/LR and
+ * VFP d8-d15. The public buffer remains suitably aligned for VFP transfers.
  */
-typedef unsigned long long jmp_buf[15];
+typedef unsigned long long jmp_buf[20];
 #endif
 
 #ifdef __i386__
