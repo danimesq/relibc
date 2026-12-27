@@ -36,7 +36,7 @@ extern "C" {
 int setjmp(jmp_buf buf);
 void longjmp(jmp_buf buf, int value);
 int sigsetjmp(jmp_buf buf, int savemask);
-int siglongjmp(jmp_buf buf, int savemask);
+void siglongjmp(sigjmp_buf buf, int value);
 
 #ifdef __cplusplus
 } // extern "C"
