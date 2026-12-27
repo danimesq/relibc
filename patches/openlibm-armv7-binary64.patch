@@ -7,7 +7,7 @@ and build the extended-precision scalbnl implementation only when
 long double has a distinct representation.
 
 diff --git a/src/Make.files b/src/Make.files
-index 0000000..0000000 100644
+index 1111111..2222222 100644
 --- a/src/Make.files
 +++ b/src/Make.files
 @@ -15,10 +15,10 @@ $(CUR_SRCS) = common.c \
@@ -34,7 +34,7 @@ index 0000000..0000000 100644
  # If long double != double use these; otherwise, we alias the double versions.
  $(CUR_SRCS) +=	e_acosl.c e_asinl.c e_atan2l.c e_fmodl.c \
 diff --git a/src/s_copysignl.c b/src/s_copysignl.c
-index 0000000..0000000 100644
+index 1111111..2222222 100644
 --- a/src/s_copysignl.c
 +++ b/src/s_copysignl.c
 @@ -25,5 +25,6 @@
