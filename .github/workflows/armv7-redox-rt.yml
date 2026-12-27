@@ -156,20 +156,20 @@ jobs:
 
           # global_asm! escapes literal assembly braces by doubling them.
           # Normalize those delimiters, then assemble the implementation.
-          for name in setjmp longjmp; do
+          for source_name in redox_hardfloat_setjmp redox_hardfloat_longjmp; do
             sed 's/{{/{/g; s/}}/}/g' \
-              "src/header/setjmp/impl/arm/$name.s" > "$build_dir/$name.s"
+              "src/header/setjmp/impl/arm/$source_name.s" > "$build_dir/$source_name.s"
             arm-none-eabi-gcc -x assembler \
               -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
-              -c "$build_dir/$name.s" -o "$build_dir/$name.o"
-            if arm-none-eabi-nm -u "$build_dir/$name.o" | grep -q '__hwcap'; then
-              echo "Unexpected Linux-only __hwcap dependency in ARM $name" >&2
+              -c "$build_dir/$source_name.s" -o "$build_dir/$source_name.o"
+            if arm-none-eabi-nm -u "$build_dir/$source_name.o" | grep -q '__hwcap'; then
+              echo "Unexpected Linux-only __hwcap dependency in ARM $source_name" >&2
               exit 1
             fi
           done
 
-          arm-none-eabi-objdump -d "$build_dir/setjmp.o" | grep -q 'vstmia'
-          arm-none-eabi-objdump -d "$build_dir/longjmp.o" | grep -q 'vldmia'
+          arm-none-eabi-objdump -d "$build_dir/redox_hardfloat_setjmp.o" | grep -q 'vstmia'
+          arm-none-eabi-objdump -d "$build_dir/redox_hardfloat_longjmp.o" | grep -q 'vldmia'
 
       - name: Generate the ARMv7-A hard-float Redox target spec
         run: |
