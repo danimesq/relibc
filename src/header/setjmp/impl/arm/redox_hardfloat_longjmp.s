@@ -16,5 +16,8 @@ longjmp:
 	mov sp,r2
 
 	// Restore the AAPCS32 callee-saved VFP register bank saved by setjmp.
-	vldmia ip!,{{d8-d15}}
+	vldmia ip!,{{d8-d11}}
+	// Skip the signal-mask slot at jmp_buf[9].
+	add ip,ip,#8
+	vldmia ip!,{{d12-d15}}
 	bx lr
