@@ -10,7 +10,7 @@ diff --git a/src/Make.files b/src/Make.files
 index 0000000..0000000 100644
 --- a/src/Make.files
 +++ b/src/Make.files
-@@ -15,7 +15,7 @@ $(CUR_SRCS) = common.c \
+@@ -15,10 +15,10 @@ $(CUR_SRCS) = common.c \
  	s_frexp.c s_frexpf.c s_ilogb.c s_ilogbf.c \
  	s_isinf.c s_isfinite.c s_isnormal.c s_isnan.c \
  	s_log1p.c s_log1pf.c s_logb.c s_logbf.c \
@@ -24,7 +24,7 @@ index 0000000..0000000 100644
  	s_signgam.c s_sin.c s_sincos.c \
  	s_sinf.c s_sincosf.c s_tan.c s_tanf.c s_tanh.c s_tanhf.c s_tgammaf.c \
  	s_trunc.c s_truncf.c s_cpow.c  s_cpowf.c \
-@@ -40,7 +40,7 @@ endif
+@@ -40,4 +40,4 @@ endif
  # Add in long double functions for x86, x64 and aarch64
  ifeq ($(LONG_DOUBLE_NOT_DOUBLE),1)
  # C99 long double functions
@@ -44,7 +44,7 @@ index 0000000..0000000 100644
  
  #include "fpmath.h"
  #include "math_private.h"
-@@ -33,11 +34,15 @@ OLM_DLLEXPORT long double
+@@ -33,10 +34,14 @@ OLM_DLLEXPORT long double
  copysignl(long double x, long double y)
  {
 +#if LDBL_MANT_DIG == DBL_MANT_DIG
