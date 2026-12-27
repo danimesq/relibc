@@ -15,6 +15,7 @@ on:
       - "cbindgen.globdefs.toml"
       - "config.mk"
       - "build.rs"
+      - "patches/openlibm-armv7-binary64.patch"
       - "vendor/libc/**"
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
@@ -34,6 +35,7 @@ on:
       - "cbindgen.globdefs.toml"
       - "config.mk"
       - "build.rs"
+      - "patches/openlibm-armv7-binary64.patch"
       - "vendor/libc/**"
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
@@ -111,6 +113,122 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes gcc-arm-none-eabi jq
+      - name: Compile OpenLibm copysignl with the AAPCS32 binary64 ABI
+        run: |
+          set -euo pipefail
+          patch --directory=openlibm --forward --batch -p1 < patches/openlibm-armv7-binary64.patch
+
+          macros="$RUNNER_TEMP/armv7-openlibm-macros.txt"
+          arm-none-eabi-gcc \
+            -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
+            -dM -E -x c /dev/null > "$macros"
+          grep -Fq '#define __SIZEOF_LONG_DOUBLE__ 8' "$macros"
+          grep -Fq '#define __SIZEOF_DOUBLE__ 8' "$macros"
+          grep -Fq '#define __LDBL_MANT_DIG__ 53' "$macros"
+          grep -Fq '#define __DBL_MANT_DIG__ 53' "$macros"
+
+          object="$RUNNER_TEMP/openlibm-s_copysignl.o"
+          arm-none-eabi-gcc \
+            -std=c99 -Wall -Wextra -fno-builtin \
+            -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
+            -Iopenlibm -Iopenlibm/include -Iopenlibm/arm -Iopenlibm/src \
+            -DASSEMBLER -D__BSD_VISIBLE -Wno-implicit-function-declaration \
+            -c openlibm/src/s_copysignl.c -o "$object"
+          arm-none-eabi-nm "$object" | grep -Eq '[[:space:]]T copysignl      - name: Generate the ARMv7-A hard-float Redox target spec
+        run: |
+          set -euo pipefail
+          bash scripts/armv7-redox-target-spec.sh
+          test -s target/armv7-unknown-redox.json
+      - name: Check redox-rt for the hard-float Redox target
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path redox-rt/Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --features proc \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Check the production Relibc startup for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 check \
+            --locked \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+      - name: Build the production Relibc static library for AArch32 Redox
+        env:
+          CC: arm-none-eabi-gcc
+          AR: arm-none-eabi-ar
+          CFLAGS: -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard
+        run: |
+          cargo +nightly-2026-05-24 build \
+            --locked \
+            --release \
+            --package relibc \
+            --lib \
+            --manifest-path Cargo.toml \
+            --target target/armv7-unknown-redox.json \
+            --no-default-features \
+            -Z build-std=core,alloc \
+            -Z json-target-spec
+          test -s target/armv7-unknown-redox/release/librelibc.a
+      - name: Install pinned cbindgen for generated user headers
+        run: cargo +nightly-2026-05-24 install cbindgen --version 0.29.4 --locked
+      - name: Generate and compile-check the AArch32 sys/user.h ABI
+        run: |
+          set -euo pipefail
+          include_dir="$PWD/target/armv7-unknown-redox/include"
+          mkdir -p "$include_dir/arch/arm" "$include_dir/sys"
+          cat src/header/arch_arm_user/cbindgen.toml cbindgen.globdefs.toml \
+            | cbindgen src/header/arch_arm_user/mod.rs --config=/dev/stdin \
+                --output "$include_dir/arch/arm/user.h"
+          cp include/sys/user.h "$include_dir/sys/user.h"
+          arm-none-eabi-gcc -std=c11 -Wall -Wextra -Werror \
+            -I "$include_dir" -x c -fsyntax-only - <<'EOF'
+          #include <sys/user.h>
+          _Static_assert(sizeof(struct user_regs_struct) == 72,
+                         "AArch32 register snapshot must contain 18 words");
+          _Static_assert(sizeof(struct fp_reg) == 12,
+                         "AArch32 legacy FPA register must occupy 12 bytes");
+          _Static_assert(sizeof(struct user_fp) == 116,
+                         "AArch32 legacy FPA state layout changed");
+          _Static_assert(sizeof(struct user_vfp_exc) == 12,
+                         "AArch32 VFP exception layout changed");
+          _Static_assert(sizeof(struct user_vfp) == 264,
+                         "AArch32 VFP register layout changed");
+          _Static_assert(sizeof(struct user) == 296,
+                         "AArch32 user core snapshot layout changed");
+          _Static_assert(offsetof(struct user, u_fp) == 176,
+                         "AArch32 user FP state offset changed");
+          _Static_assert(offsetof(struct user, u_fp0) == 292,
+                         "AArch32 opaque FP pointer offset changed");
+          int main(void) { return 0; }
+          EOF
+      - name: Check formatting of the AArch32 integration files
+        run: |
+          rustfmt +nightly-2026-05-24 --check --edition 2024 --config skip_children=true \
+            generic-rt/src/lib.rs \
+            redox-rt/src/arch/mod.rs \
+            redox-rt/src/arch/armv7.rs \
+            redox-rt/src/lib.rs \
+            redox-rt/src/signal.rs \
+            redox-rt/src/proc.rs \
+            src/start.rs \
+            src/ld_so/dso.rs \
+            src/ld_so/linker.rs \
+            src/ld_so/mod.rs \
+            src/ld_so/tls_layout.rs \
+            src/header/arch_arm_user/mod.rs
+          rustfmt +nightly-2026-05-24 --check --edition 2021 --config skip_children=true \
+            vendor/libc/src/unix/redox/mod.rs
+
+          test -s "$object"
       - name: Generate the ARMv7-A hard-float Redox target spec
         run: |
           set -euo pipefail
