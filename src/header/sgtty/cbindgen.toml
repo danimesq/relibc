@@ -1,4 +1,7 @@
-sys_includes = ["sys/ioctl.h"]
+
+after_includes = """
+#include <sys/ioctl.h>
+"""
 include_guard = "_RELIBC_SGTTY_H"
 language = "C"
 style = "Tag"

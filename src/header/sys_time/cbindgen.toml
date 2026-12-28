@@ -9,10 +9,12 @@
 # sys/select brings in bits/timeval.h
 # bits/timeval.h brings in time_t and suseconds_t
 # features.h needed for deprecated annotations
-sys_includes = ["sys/select.h", "features.h"]
+
 include_guard = "_RELIBC_SYS_TIME_H"
 language = "C"
 after_includes = """
+#include <sys/select.h>
+#include <features.h>
 
 #define timeradd(x,y,res) (void) (\
         (res)->tv_sec = (x)->tv_sec + (y)->tv_sec + (((x)->tv_usec + (y)->tv_usec) / 1000000), \

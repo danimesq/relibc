@@ -6,9 +6,10 @@
 # - "Inclusion of the <sys/mman.h> header may make visible all symbols from the <fcntl.h> header."
 #
 # fcntl.h brings in mode_t and off_t
-sys_includes = ["fcntl.h"]
+
 include_guard = "_RELIBC_SYS_MMAN_H"
 after_includes = """
+#include <fcntl.h>
 #include <bits/size-t.h> // for size_t from sys/types.h
 
 #define MAP_FAILED ((void *) -1)

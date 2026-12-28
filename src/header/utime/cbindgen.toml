@@ -4,8 +4,9 @@
 # - "The <utime.h> header shall define the time_t type as described in <sys/types.h>."
 #
 # features included for deprecated annotations
-sys_includes = ["features.h"]
+
 after_includes = """
+#include <features.h>
 #include <bits/time-t.h> // for time_t from sys/types.h
 """
 include_guard = "_RELIBC_UTIME_H"

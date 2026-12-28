@@ -1,4 +1,9 @@
-sys_includes = ["stdarg.h", "stdio.h", "features.h"]
+
+after_includes = """
+#include <stdarg.h>
+#include <stdio.h>
+#include <features.h>
+"""
 include_guard = "_RELIBC_ERR_H"
 language = "C"
 no_includes = true
