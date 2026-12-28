@@ -82,6 +82,12 @@ endif
 		fi \
 	done; printf "\033[0;36;49mAll headers written\033[0m\n";
 
+ifeq ($(TARGET),armv7-unknown-redox)
+	@echo "Checking generated ARMv7 public C headers before OpenLibm"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -fsyntax-only tests/armv7-public-headers.c
+	@echo "ARMV7_RELIBC_PUBLIC_HEADERS_PASS"
+endif
+
 clean:
 	$(CARGO) clean
 	$(MAKE) -C tests clean
