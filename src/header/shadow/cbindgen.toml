@@ -1,5 +1,7 @@
-sys_includes = ["stdint.h", "stdio.h"]
+
 after_includes = """
+#include <stdint.h>
+#include <stdio.h>
 #include <bits/size-t.h> // for size_t from sys/types.h
 """
 include_guard = "_RELIBC_SHADOW_H"

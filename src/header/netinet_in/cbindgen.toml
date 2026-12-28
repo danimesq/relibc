@@ -14,8 +14,9 @@
 # - splitting out functions (htonl, htons, ntohl, ntohs) into bits/arpainet.h
 #
 # bits/arpainet.h brings in inttypes.h
-sys_includes = ["sys/socket.h"]
+
 after_includes = """
+#include <sys/socket.h>
 #include <bits/arpainet.h> // for htonl, htons, ntohl, ntohs
 """
 include_guard = "_RELIBC_NETINET_IN_H"
