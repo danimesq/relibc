@@ -8,7 +8,13 @@
 #
 # shed.h brings in pid_t
 # size_t would have been brought in by signal.h so we can include it here directly
-sys_includes = ["sched.h", "bits/sigset-t.h", "bits/mode-t.h", "bits/size-t.h"]
+
+after_includes = """
+#include <sched.h>
+#include <bits/sigset-t.h>
+#include <bits/mode-t.h>
+#include <bits/size-t.h>
+"""
 include_guard = "_RELIBC_SPAWN_H"
 language = "C"
 style = "Type"
