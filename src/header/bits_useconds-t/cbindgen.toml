@@ -6,7 +6,10 @@
 # relibc currently only uses it in unistd.h for ualarm and usleep.
 #
 # features.h required for deprecated annotation.
-sys_includes = ["features.h"]
+
+after_includes = """
+#include <features.h>
+"""
 include_guard = "_RELIBC_BITS_USECONDS_T_H"
 language = "C"
 no_includes = true

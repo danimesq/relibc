@@ -12,7 +12,10 @@
 #
 # inttypes.h brings in uint16_t and uint32_t
 # arpa/inet.h and netinet/in.h may include all of inttypes.h
-sys_includes = ["inttypes.h"]
+
+after_includes = """
+#include <inttypes.h>
+"""
 include_guard = "_RELIBC_BITS_ARPAINET_H"
 language = "C"
 style = "Tag"

@@ -11,8 +11,9 @@
 # signal.h brings in bits/pthread-t.h bringing in pthread_t from sys/types.h
 # signal.h brings in bits/pthreadattr-t.h bringing in pthread_attr_t from sys/types.h
 # signal.h brings in size_t from sys/types.h
-sys_includes = ["signal.h"]
+
 after_includes = """
+#include <signal.h>
 #include <bits/off-t.h>   // for off_t from sys/types.h
 #include <bits/ssize-t.h> // for ssize_t from sys/types.h
 """
