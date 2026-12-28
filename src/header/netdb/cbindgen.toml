@@ -8,7 +8,11 @@
 # netinet/in.h brings in sys/socket.h
 # netinet/in.h brings in bits/arpainet.h bringing in inttypes.h
 # features.h needed for deprecated annotations
-sys_includes = ["netinet/in.h", "features.h"]
+
+after_includes = """
+#include <netinet/in.h>
+#include <features.h>
+"""
 include_guard = "_RELIBC_NETDB_H"
 trailer = """
 #ifndef _RELIBC_BITS_NETDB_H
