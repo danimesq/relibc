@@ -32,6 +32,8 @@
 #include <termios.h>
 #include <pty.h>
 #include <shadow.h>
+#include <inttypes.h>
+#include <sys/timeb.h>
 #include <link.h>
 #include <getopt.h>
 #include <sgtty.h>
@@ -51,10 +53,13 @@ static struct itimerspec armv7_timer_spec;
 static struct timeval armv7_timeout;
 static fd_set armv7_descriptors;
 static sigset_t armv7_signal_set;
+static uint32_t armv7_network_integer;
 static wchar_t armv7_wide_character;
 static wint_t armv7_wide_integer;
 
 int armv7_relibc_public_header_contract(void) {
+    const char *format = PRIu32;
+    (void)format;
     armv7_err_set_file_api((FILE *)0);
     return (int)(sizeof(armv7_unix_address.sun_path)
         + sizeof(armv7_mutex)
@@ -67,5 +72,6 @@ int armv7_relibc_public_header_contract(void) {
         + sizeof(armv7_descriptors)
         + sizeof(armv7_signal_set)
         + sizeof(armv7_wide_character)
-        + sizeof(armv7_wide_integer));
+        + sizeof(armv7_wide_integer)
+        + sizeof(armv7_network_integer));
 }

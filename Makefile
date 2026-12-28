@@ -85,11 +85,11 @@ endif
 ifeq ($(TARGET),armv7-unknown-redox)
 	@set -e; \
 	for header in \
-		assert.h arpa/inet.h ctype.h elf.h endian.h err.h getopt.h ifaddrs.h \
+		assert.h arpa/inet.h ctype.h elf.h endian.h err.h getopt.h ifaddrs.h inttypes.h \
 		link.h malloc.h netdb.h netinet/in.h pty.h pthread.h semaphore.h \
 		shadow.h sgtty.h signal.h spawn.h stdio.h stdlib.h string.h strings.h \
 		sys/mman.h sys/select.h sys/shm.h sys/socket.h sys/time.h sys/timerfd.h \
-		sys/types.h sys/un.h sys/wait.h time.h unistd.h utime.h wchar.h wctype.h; do \
+		sys/timeb.h sys/types.h sys/un.h sys/wait.h time.h unistd.h utime.h wchar.h wctype.h; do \
 		printf '#include <%s>\nint main(void) { return 0; }\n' "$header" | \
 			$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 \
 			-Werror=implicit-function-declaration -Werror=implicit-int \
