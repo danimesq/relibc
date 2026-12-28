@@ -1,5 +1,6 @@
-sys_includes = ["stdint.h"]
+
 after_includes = """
+#include <stdint.h>
 #define ELFMAG \"\\x7f\" \"ELF\"
 
 #define ELF32_ST_BIND(val)      (((unsigned char) (val)) >> 4)
@@ -9,7 +10,6 @@ after_includes = """
 #define ELF64_ST_BIND(val)      ELF32_ST_BIND (val)
 #define ELF64_ST_TYPE(val)      ELF32_ST_TYPE (val)
 #define ELF64_ST_INFO(bind, type)   ELF32_ST_INFO ((bind), (type))
-
 
 #define ELF32_ST_VISIBILITY(o)  ((o) & 0x03)
 #define ELF64_ST_VISIBILITY(o)  ELF32_ST_VISIBILITY (o)

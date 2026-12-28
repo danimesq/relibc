@@ -1,4 +1,8 @@
-sys_includes = ["features.h", "stddef.h"]
+
+after_includes = """
+#include <features.h>
+#include <stddef.h>
+"""
 include_guard = "_RELIBC_MALLOC_H"
 trailer = """
 #ifndef _RELIBC_MALLOC_EXTRA_H
