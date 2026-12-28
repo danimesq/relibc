@@ -81,6 +81,25 @@ endif
 				 | cbindgen "src/header/$$header/mod.rs" --config=/dev/stdin --output "$$out"; \
 		fi \
 	done; printf "\033[0;36;49mAll headers written\033[0m\n";
+	@python3 tests/headers/check_cbindgen_config.py src/header
+ifeq ($(TARGET),armv7-unknown-redox)
+	@set -e; \
+	for header in \
+		assert.h arpa/inet.h ctype.h elf.h endian.h err.h getopt.h ifaddrs.h \
+		link.h malloc.h netdb.h netinet/in.h pty.h pthread.h semaphore.h \
+		shadow.h sgtty.h signal.h spawn.h stdio.h stdlib.h string.h strings.h \
+		sys/mman.h sys/select.h sys/shm.h sys/socket.h sys/time.h sys/timerfd.h \
+		sys/types.h sys/un.h sys/wait.h time.h unistd.h utime.h wchar.h wctype.h; do \
+		printf '#include <%s>\\nint main(void) { return 0; }\\n' "$header" | \
+			$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 \
+			-Werror=implicit-function-declaration -Werror=implicit-int \
+			-x c -fsyntax-only -; \
+	done
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 \
+		-Werror=implicit-function-declaration -Werror=implicit-int \
+		-fsyntax-only tests/headers/armv7-api-contract.c
+	@echo "ARMV7_RELIBC_STANDALONE_HEADER_CONTRACT_PASS"
+endif
 
 clean:
 	$(CARGO) clean
