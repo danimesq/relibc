@@ -5,10 +5,13 @@
 #include <ctype.h>
 #include <float.h>
 #include <openlibm_math.h>
+#include <elf.h>
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
 
+_Static_assert(PT_ARM_EXIDX == 0x70000001,
+               "ARMv7 ELF header must expose PT_ARM_EXIDX");
 _Static_assert(sizeof(void *) == 4, "ARMv7 Redox requires 32-bit pointers");
 _Static_assert(__builtin_types_compatible_p(size_t, __SIZE_TYPE__),
                "Relibc size_t must match the compiler ABI");

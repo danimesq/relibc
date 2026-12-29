@@ -449,6 +449,8 @@ pub const PT_SUNWSTACK: usize = 0x6ffffffb;
 pub const PT_HISUNW: usize = 0x6fffffff;
 pub const PT_HIOS: usize = 0x6fffffff;
 pub const PT_LOPROC: usize = 0x70000000;
+/// ARM exception index table program header (ELF for the ARM Architecture).
+pub const PT_ARM_EXIDX: usize = 0x70000001;
 pub const PT_HIPROC: usize = 0x7fffffff;
 pub const PN_XNUM: usize = 0xffff;
 pub const PF_X: usize = 1 << 0;
