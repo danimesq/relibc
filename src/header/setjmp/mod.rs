@@ -27,10 +27,23 @@ platform_specific! {
     "riscv64", "riscv64", "S";
 }
 
-// Reuse the existing AArch32 non-local jump implementation.
-#[cfg(target_arch = "arm")]
+// Redox ARMv7 is a VFPv4 hard-float target. AAPCS32 guarantees d8-d15 are
+// callee-saved, so save them directly instead of consulting musl's Linux-only
+// __hwcap variable (which Redox does not provide).
+#[cfg(all(target_arch = "arm", target_os = "redox", not(target_feature = "vfp4")))]
+compile_error!("Redox AArch32 setjmp requires the VFPv4 hard-float target");
+
+#[cfg(all(target_arch = "arm", target_os = "redox", target_feature = "vfp4"))]
+global_asm!(include_str!("impl/arm/redox_hardfloat_setjmp.s"));
+#[cfg(all(target_arch = "arm", target_os = "redox", target_feature = "vfp4"))]
+global_asm!(include_str!("impl/arm/redox_hardfloat_longjmp.s"));
+#[cfg(all(target_arch = "arm", target_os = "redox", target_feature = "vfp4"))]
+global_asm!(include_str!("impl/arm/redox_hardfloat_sigsetjmp.s"));
+
+// Keep the existing HWCAP-based implementation for other ARM environments.
+#[cfg(all(target_arch = "arm", not(target_os = "redox")))]
 global_asm!(include_str!("impl/arm/setjmp.s"));
-#[cfg(target_arch = "arm")]
+#[cfg(all(target_arch = "arm", not(target_os = "redox")))]
 global_asm!(include_str!("impl/arm/longjmp.s"));
 
 //Each platform has different sizes for sigjmp_buf, currently only x86_64 is supported

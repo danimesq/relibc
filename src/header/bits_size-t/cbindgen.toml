@@ -37,7 +37,20 @@ include_guard = "_RELIBC_BITS_SIZE_T_H"
 language = "C"
 no_includes = true
 cpp_compat = true
+
+# cbindgen turns Rust target cfgs into preprocessor guards. ARM GCC does not
+# define __ILP32__, so a cfg-generated typedef can silently disappear.
+# Use the compiler's builtin ABI type, which is authoritative for this target.
+after_includes = """
+#ifndef __SIZE_TYPE__
+#error "The C compiler must expose __SIZE_TYPE__ for size_t"
+#endif
+typedef __SIZE_TYPE__ size_t;
+"""
+
 [export]
-include = ["size_t"]
+# size_t remains a Rust alias internally; emit its C typedef from __SIZE_TYPE__.
+exclude = ["size_t"]
+
 [enum]
 prefix_with_name = true

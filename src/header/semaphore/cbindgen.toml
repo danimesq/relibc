@@ -6,9 +6,10 @@
 # - "Inclusion of the <semaphore.h> header may make visible symbols defined in the <fcntl.h> and <time.h> headers."
 #
 # bits/clockid-t.h brings in clockid_t directly instead of indirectly from time.h for sem_clockwait
-sys_includes = ["fcntl.h"]
+
 include_guard = "_RELIBC_SEMAPHORE_H"
 after_includes = """
+#include <fcntl.h>
 #include <bits/clockid-t.h> // for clockid_t from sys/types.h
 #include <bits/timespec.h>  // for timespec from time.h
 """

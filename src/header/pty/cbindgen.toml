@@ -1,4 +1,8 @@
-sys_includes = ["sys/ioctl.h", "termios.h"]
+
+after_includes = """
+#include <sys/ioctl.h>
+#include <termios.h>
+"""
 include_guard = "_RELIBC_PTY_H"
 language = "C"
 style = "Tag"

@@ -7,7 +7,10 @@
 # - "Inclusion of the <wctype.h> header may make visible all symbols from the headers <ctype.h>, <stdarg.h>, <stddef.h>, <stdio.h>, <stdlib.h>, <string.h>, <time.h>, and <wchar.h>."
 #
 # wchar.h brings in time.h which brings in bits/locale.h for locale_t
-sys_includes = ["wchar.h" ]
+
+after_includes = """
+#include <wchar.h>
+"""
 include_guard = "_RELIBC_WCTYPE_H"
 language = "C"
 style = "Type"

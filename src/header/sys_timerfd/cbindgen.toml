@@ -1,8 +1,9 @@
 # Non-POSIX header spec: https://man7.org/linux/man-pages/man2/timerfd_create.2.html
 #
-sys_includes = ["features.h"]
+
 include_guard = "_RELIBC_SYS_TIMERFD_H"
 after_includes = """
+#include <features.h>
 #include <time.h>
 #include <bits/clockid-t.h>
 """

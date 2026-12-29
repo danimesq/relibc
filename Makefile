@@ -14,6 +14,29 @@ export OBJCOPY?=objcopy
 export CARGO_TARGET_DIR?=$(shell pwd)/target
 BUILD?=$(CARGO_TARGET_DIR)/$(TARGET)
 CARGOFLAGS+=--target=$(TARGET)
+
+# ARMv7 is a custom Redox target, not a built-in rustc triple. Generate its
+# target specification before any Cargo target is compiled and make rustc
+# discover it by the canonical target triple.
+ARMV7_TARGET_SPEC_DEP=
+ifeq ($(TARGET),armv7-unknown-redox)
+ARMV7_TARGET_SPEC=$(CARGO_TARGET_DIR)/armv7-unknown-redox.json
+export RUST_TARGET_PATH=$(CARGO_TARGET_DIR)
+CARGOFLAGS+=-Z json-target-spec
+# Cargo asks rustc for target-specific metadata before compiling the package.
+# RUSTCFLAGS are passed after `--` and therefore do not reach that probe.
+# The custom target is unstable, so pass this rustc flag through Cargo's
+# target-scoped RUSTFLAGS as well as to the later compile steps.
+ifeq ($(findstring unstable-options,$(RUSTFLAGS)),)
+export RUSTFLAGS := $(strip $(RUSTFLAGS) -Zunstable-options)
+else
+export RUSTFLAGS
+endif
+ARMV7_TARGET_SPEC_DEP=$(ARMV7_TARGET_SPEC)
+
+$(ARMV7_TARGET_SPEC): scripts/armv7-redox-target-spec.sh rust-toolchain.toml
+	bash scripts/armv7-redox-target-spec.sh "$@"
+endif
 EXCEPT_MATH=-not -name "math"
 FEATURE_MATH=
 ifneq ($(USE_RUST_LIBM),)
@@ -58,6 +81,28 @@ endif
 				 | cbindgen "src/header/$$header/mod.rs" --config=/dev/stdin --output "$$out"; \
 		fi \
 	done; printf "\033[0;36;49mAll headers written\033[0m\n";
+	@python3 tests/headers/check_cbindgen_config.py src/header
+ifeq ($(TARGET),armv7-unknown-redox)
+	@set -e; \
+	for header in \
+		assert.h arpa/inet.h ctype.h elf.h endian.h err.h getopt.h ifaddrs.h inttypes.h \
+		link.h malloc.h netdb.h netinet/in.h pty.h pthread.h semaphore.h \
+		shadow.h sgtty.h signal.h spawn.h stdio.h stdlib.h string.h strings.h \
+		sys/mman.h sys/select.h sys/shm.h sys/socket.h sys/time.h sys/timerfd.h \
+		sys/timeb.h sys/types.h sys/un.h sys/wait.h time.h unistd.h utime.h wchar.h wctype.h; do \
+		printf '#include <%s>\nint main(void) { return 0; }\n' "$$header" | \
+			$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 \
+			-Werror=implicit-function-declaration -Werror=implicit-int \
+			-x c -fsyntax-only -; \
+	done
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 \
+		-Werror=implicit-function-declaration -Werror=implicit-int \
+		-fsyntax-only tests/headers/armv7-api-contract.c
+	@echo "ARMV7_RELIBC_STANDALONE_HEADER_CONTRACT_PASS"
+	@echo "Checking generated ARMv7 public C headers with OpenLibm include order"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -fsyntax-only tests/armv7-public-headers.c
+	@echo "ARMV7_RELIBC_PUBLIC_HEADERS_PASS"
+endif
 
 clean:
 	$(CARGO) clean
@@ -162,31 +207,31 @@ $(BUILD)/$(PROFILE)/libc.a: $(BUILD)/$(PROFILE)/librelibc.a $(BUILD)/openlibm/li
 
 # Debug targets
 
-$(BUILD)/debug/librelibc.a: $(SRC)
+$(BUILD)/debug/librelibc.a: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ -g -C debug-assertions=no $(RUSTCFLAGS)
 	./renamesyms.sh "$@" "$(BUILD)/debug/deps/"
 	./stripcore.sh "$@"
 	touch $@
 
-$(BUILD)/debug/crt0.o: $(SRC)
+$(BUILD)/debug/crt0.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crt0/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/crti.o: $(SRC)
+$(BUILD)/debug/crti.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crti/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/crtn.o: $(SRC)
+$(BUILD)/debug/crtn.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path src/crtn/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/debug/ld_so.o: $(SRC)
+$(BUILD)/debug/ld_so.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --manifest-path ld_so/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort -g -C debug-assertions=no $(RUSTCFLAGS)
 	touch $@
 
 # Release targets
 
-$(BUILD)/release/librelibc.a: $(SRC)
+$(BUILD)/release/librelibc.a: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release $(CARGOFLAGS) $(FEATURE_MATH) -- --emit link=$@ $(RUSTCFLAGS)
 	@# TODO: Better to only allow a certain whitelisted set of symbols? Perhaps
 	@# use some cbindgen hook, specify them manually, or grep for #[unsafe(no_mangle)].
@@ -194,28 +239,31 @@ $(BUILD)/release/librelibc.a: $(SRC)
 	./stripcore.sh "$@"
 	touch $@
 
-$(BUILD)/release/crt0.o: $(SRC)
+$(BUILD)/release/crt0.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crt0/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/crti.o: $(SRC)
+$(BUILD)/release/crti.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crti/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/crtn.o: $(SRC)
+$(BUILD)/release/crtn.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path src/crtn/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
-$(BUILD)/release/ld_so.o: $(SRC)
+$(BUILD)/release/ld_so.o: $(SRC) $(ARMV7_TARGET_SPEC_DEP)
 	$(CARGO) rustc --release --manifest-path ld_so/Cargo.toml $(CARGOFLAGS) -- --emit obj=$@ -C panic=abort $(RUSTCFLAGS)
 	touch $@
 
 # Other targets
 
-$(BUILD)/openlibm: openlibm
+$(BUILD)/openlibm: openlibm patches/openlibm-armv7-binary64.patch
 	rm -rf $@ $@.partial
 	mkdir -p $(BUILD)
 	cp -r $< $@.partial
+ifeq ($(TARGET),armv7-unknown-redox)
+	patch --directory="$@.partial" --forward --batch -p1 < patches/openlibm-armv7-binary64.patch
+endif
 	mv $@.partial $@
 	touch $@
 

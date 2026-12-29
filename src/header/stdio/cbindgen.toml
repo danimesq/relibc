@@ -10,8 +10,10 @@
 #
 # stddef.h brings in size_t and NULL
 # features.h required for deprecated annotations
-sys_includes = ["stddef.h", "features.h"]
+
 after_includes = """
+#include <stddef.h>
+#include <features.h>
 #include <bits/off-t.h>   // for off_t from sys/types.h
 #include <bits/ssize-t.h> // for ssize_t from sys/types.h
 #include <bits/fcntl.h>   // for SEEK_CUR, SEEK_END and SEEK_SET

@@ -1,5 +1,9 @@
 # netinet/in.h brings in sys/socket.h
-sys_includes = ["features.h", "netinet/in.h"]
+
+after_includes = """
+#include <features.h>
+#include <netinet/in.h>
+"""
 include_guard = "_RELIBC_IFADDRS_H"
 language = "C"
 style = "Tag"

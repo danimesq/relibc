@@ -6,12 +6,14 @@
 #
 # time.h brings in NULL
 # features.h needed for no return (Rust never type)
-sys_includes = ["sched.h", "time.h", "features.h"]
+
 # TODO: Any better way to implement pthread_cleanup_push/pthread_cleanup_pop?
 after_includes = """
+#include <sched.h>
+#include <time.h>
+#include <features.h>
 #include <bits/pthread.h>   // for pthread types from sys/types.h
 #include <bits/pthreadoi.h> // for PTHREAD_ONCE_INIT
-
 
 // A value that shall not compare equal to any exiting thread.
 #define PTHREAD_NULL ((pthread_t)NULL)

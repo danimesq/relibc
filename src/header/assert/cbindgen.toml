@@ -3,7 +3,10 @@
 # There are no spec quotations relating to includes
 #
 # features.h included for Rust never type (no return)
-sys_includes = ["features.h"]
+
+after_includes = """
+#include <features.h>
+"""
 include_guard = "_RELIBC_ASSERT_H"
 # trailer is placed outside include_guard
 trailer = """

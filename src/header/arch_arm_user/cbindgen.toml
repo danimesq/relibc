@@ -1,0 +1,20 @@
+sys_includes = []
+include_guard = "_ARM_USER_H"
+language = "C"
+style = "Tag"
+
+[enum]
+prefix_with_name = true
+
+[export]
+include = [
+  "user_regs_struct",
+  "fp_reg",
+  "user_fp",
+  "user_vfp",
+  "user_vfp_exc",
+  "user",
+  "elf_greg_t",
+  "elf_gregset_t",
+  "elf_fpregset_t"
+]
