@@ -1,14 +1,36 @@
 use crate::platform::types::{c_char, c_int, c_long, clockid_t};
 
+// Keep platform clock IDs as direct public constants in this cbindgen root
+// module. cbindgen needs to see each cfg-specific declaration here so its
+// target_os mappings in cbindgen.globdefs.toml can emit the right C macros.
+// Hiding these constants behind #[path] submodules and a glob re-export
+// silently omitted CLOCK_REALTIME and CLOCK_MONOTONIC from generated time.h.
+
 #[cfg(target_os = "linux")]
-#[path = "linux.rs"]
-pub mod sys;
+pub const CLOCK_REALTIME: c_int = 0;
+#[cfg(target_os = "linux")]
+pub const CLOCK_MONOTONIC: c_int = 1;
+#[cfg(target_os = "linux")]
+pub const CLOCK_THREAD_CPUTIME_ID: c_int = 3;
+#[cfg(target_os = "linux")]
+pub const CLOCK_MONOTONIC_RAW: c_int = 4;
+#[cfg(target_os = "linux")]
+pub const CLOCK_REALTIME_COARSE: c_int = 5;
+#[cfg(target_os = "linux")]
+pub const CLOCK_MONOTONIC_COARSE: c_int = 6;
+#[cfg(target_os = "linux")]
+pub const CLOCK_BOOTTIME: c_int = 7;
+#[cfg(target_os = "linux")]
+pub const CLOCK_REALTIME_ALARM: c_int = 8;
+#[cfg(target_os = "linux")]
+pub const CLOCK_BOOTTIME_ALARM: c_int = 9;
+#[cfg(target_os = "linux")]
+pub const CLOCK_TAI: c_int = 11;
 
 #[cfg(target_os = "redox")]
-#[path = "redox.rs"]
-pub mod sys;
-
-pub use self::sys::*;
+pub const CLOCK_REALTIME: c_int = 1;
+#[cfg(target_os = "redox")]
+pub const CLOCK_MONOTONIC: c_int = 4;
 
 /// cbindgen:ignore
 pub(crate) const UTC: *const c_char = c"UTC".as_ptr().cast();

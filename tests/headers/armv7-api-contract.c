@@ -61,6 +61,9 @@ int armv7_relibc_public_header_contract(void) {
     const char *format = PRIu32;
     (void)format;
     armv7_err_set_file_api((FILE *)0);
+    struct timespec now;
+    (void)clock_gettime(CLOCK_REALTIME, &now);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
     return (int)(sizeof(armv7_unix_address.sun_path)
         + sizeof(armv7_mutex)
         + sizeof(armv7_semaphore)
