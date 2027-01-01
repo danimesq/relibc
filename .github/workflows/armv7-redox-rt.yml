@@ -23,6 +23,7 @@ on:
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
       - "scripts/armv7-redox-target-spec.sh"
+      - "tests/test-armv7-target-spec-toolchain.sh"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -46,6 +47,7 @@ on:
       - "tests/**"
       - "docs/ARMV7-TLS-VALIDATION.md"
       - "scripts/armv7-redox-target-spec.sh"
+      - "tests/test-armv7-target-spec-toolchain.sh"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -119,6 +121,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes gcc-arm-none-eabi jq
+
+      - name: Test pinned Rustup selection for the ARMv7 target spec
+        run: bash tests/test-armv7-target-spec-toolchain.sh
       - name: Compile OpenLibm copysignl with the AAPCS32 binary64 ABI
         run: |
           set -euo pipefail
