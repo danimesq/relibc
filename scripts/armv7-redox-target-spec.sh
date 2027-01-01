@@ -16,7 +16,10 @@ mkdir -p "$(dirname "$OUTPUT")"
 echo "[armv7-redox-target] Reading the pinned ARMv7-A hard-float Linux target spec..."
 # Cookbook may set RUSTUP_TOOLCHAIN to its target sysroot. The target-spec
 # generator needs the pinned host Rust toolchain, so bypass that override.
-env -u RUSTUP_TOOLCHAIN rustc "+$TOOLCHAIN" --print target-spec-json -Z unstable-options \
+# The Cookbook prepends its target sysroot to PATH, so `rustc +toolchain` may
+# resolve to the compiler binary rather than rustup's command proxy. Invoke
+# rustup explicitly to select the pinned host compiler despite that PATH.
+env -u RUSTUP_TOOLCHAIN rustup run "$TOOLCHAIN" rustc --print target-spec-json -Z unstable-options \
     --target armv7-unknown-linux-gnueabihf > "$TMP_FILE"
 
 echo "[armv7-redox-target] Applying the Redox/relibc target options..."

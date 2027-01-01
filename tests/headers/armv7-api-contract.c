@@ -41,6 +41,10 @@
 #include <elf.h>
 #include <malloc.h>
 
+/* These values are part of Redox's public clock ABI. */
+_Static_assert(CLOCK_REALTIME == 1, "Redox CLOCK_REALTIME must be 1");
+_Static_assert(CLOCK_MONOTONIC == 4, "Redox CLOCK_MONOTONIC must be 4");
+
 /* These declarations fail if cbindgen omitted the public C types or APIs. */
 static void (*const armv7_err_set_file_api)(FILE *) = err_set_file;
 static struct sockaddr_un armv7_unix_address;
@@ -61,6 +65,9 @@ int armv7_relibc_public_header_contract(void) {
     const char *format = PRIu32;
     (void)format;
     armv7_err_set_file_api((FILE *)0);
+    struct timespec now;
+    (void)clock_gettime(CLOCK_REALTIME, &now);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
     return (int)(sizeof(armv7_unix_address.sun_path)
         + sizeof(armv7_mutex)
         + sizeof(armv7_semaphore)
