@@ -80,4 +80,4 @@ jq -e '
     and .cpu == "cortex-a7"
     and .features == "+v7,+vfp4,+neon,+thumb2"
 ' "$work/target.json" >/dev/null
-printf '%s\\n' 'ARMV7_TARGET_SPEC_RUSTUP_TOOLCHAIN_TEST_PASS'
+printf '%s\n' 'ARMV7_TARGET_SPEC_RUSTUP_TOOLCHAIN_TEST_PASS'
